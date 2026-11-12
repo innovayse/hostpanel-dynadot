@@ -1,5 +1,5 @@
 using System.Text;
-using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Wire;
 
@@ -12,7 +12,7 @@ internal sealed record DynadotAuthCodeWire(string? AuthCode)
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("AuthCode = ").Append(AuthCode is null ? "null" : DynadotMask.Text);
+        builder.Append("AuthCode = ").Append(AuthCode is null ? "null" : SecretMask.Text);
         return true;
     }
 }

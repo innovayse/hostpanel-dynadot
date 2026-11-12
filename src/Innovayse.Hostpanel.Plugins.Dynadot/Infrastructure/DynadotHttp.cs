@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain.Enums;
@@ -13,12 +15,13 @@ namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure;
 /// signature, and the address is the environment's own. Nothing secret is ever put in the address.
 /// </summary>
 /// <remarks>
-/// The whole call, from the first byte sent to the last byte read, runs under one deadline on the injected clock, and
-/// an answer longer than <see cref="DynadotLimits.MaxResponseBytes"/>, announced or read, is not read to the end. An
-/// answer that did not come from the address that was called, for example after a redirect, is not trusted. Rate
-/// limiting (429), a server error (5xx), a missed deadline and a transport failure, including one that breaks while the
-/// body is read, leave the result unknown, so they throw without keeping the cause, whose text can carry the address.
-/// Nothing here retries, because the host retries an operation and every operation reads the state first.
+/// The send and the read of the body each run under the deadline on the injected clock, and an answer longer than
+/// <see cref="DynadotLimits.MaxResponseBytes"/>, announced or read, is not read to the end. An answer that did not come
+/// from the address that was called, for example after a redirect, is not trusted. Rate limiting (429), a server error
+/// (5xx), a missed deadline and a transport failure, including one that breaks while the body is read, leave the result
+/// unknown, so they throw without keeping the cause, whose text can carry the address. Nothing here retries, because
+/// the host retries an operation and every operation reads the state first. The bounded send and read are the SDK's
+/// <see cref="PluginHttp"/>; this class only maps its faults to <see cref="DynadotApiException"/>.
 /// </remarks>
 internal sealed class DynadotHttp
 {
@@ -34,27 +37,24 @@ internal sealed class DynadotHttp
     /// <summary>The header that carries the signature of a call.</summary>
     private const string SignatureHeader = "X-Signature";
 
-    /// <summary>The size of the chunk the body is read in.</summary>
-    private const int ReadChunkBytes = 8192;
-
     /// <summary>The host's transport, the only way the plugin reaches Dynadot.</summary>
     private readonly IPanelTransport _transport;
 
-    /// <summary>The longest a whole call may take.</summary>
+    /// <summary>The longest a send, and the longest a read of the body, may take.</summary>
     private readonly TimeSpan _deadline;
 
-    /// <summary>The clock the deadline runs on, so a test can move it.</summary>
-    private readonly TimeProvider _time;
+    /// <summary>The bounded send and read, on the clock the deadline runs on so a test can move it.</summary>
+    private readonly PluginHttp _http;
 
     /// <summary>Initializes a new instance of the <see cref="DynadotHttp"/> class.</summary>
     /// <param name="transport">The host's transport.</param>
-    /// <param name="deadline">The longest a whole call may take.</param>
+    /// <param name="deadline">The longest a send, and the longest a read of the body, may take.</param>
     /// <param name="time">The clock the deadline runs on.</param>
     public DynadotHttp(IPanelTransport transport, TimeSpan deadline, TimeProvider time)
     {
         _transport = transport;
         _deadline = deadline;
-        _time = time;
+        _http = new PluginHttp(time);
     }
 
     /// <summary>Sends a call and reads the answer.</summary>
@@ -70,15 +70,13 @@ internal sealed class DynadotHttp
     public async Task<DynadotHttpReply> SendAsync(DynadotConnection connection, DynadotCall call, CancellationToken ct)
     {
         var requestId = Guid.NewGuid().ToString("D");
-        using var deadline = new CancellationTokenSource(_deadline, _time);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
             // The client is not disposed: the host owns the connection pool behind it.
             var client = _transport.CreateClient();
             using var request = Build(connection, call, requestId);
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            RequireCalledAddress(connection, call, requestId, response);
+            using var response = await _http.SendAsync(client, request, _deadline, ct);
+            PluginHttp.EnsureFinalHost(response, connection.BaseUri);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 throw Fault(call, DynadotUnavailableKind.RateLimited, (int)response.StatusCode, requestId);
@@ -89,28 +87,28 @@ internal sealed class DynadotHttp
                 throw Fault(call, DynadotUnavailableKind.ServerError, (int)response.StatusCode, requestId);
             }
 
-            var body = await ReadBodyAsync(call, requestId, response, limit.Token);
-            return new DynadotHttpReply(response.StatusCode, body, requestId);
+            var body = await _http.ReadBoundedAsync(response, DynadotLimits.MaxResponseBytes, _deadline, ct);
+            return new DynadotHttpReply(response.StatusCode, Encoding.UTF8.GetString(body), requestId);
         }
-        catch (DynadotApiException)
+        catch (PluginHttpException exception)
         {
-            throw;
+            // The helper keeps no cause, because the text of a transport failure can carry the address.
+            throw Fault(call, KindOf(exception.Fault), null, requestId);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+    }
+
+    /// <summary>Maps a fault of the SDK's HTTP helper to the kind of failure the plugin reports.</summary>
+    /// <param name="fault">The fault.</param>
+    /// <returns>The kind of failure.</returns>
+    private static DynadotUnavailableKind KindOf(PluginHttpFault fault)
+    {
+        return fault switch
         {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            throw Fault(call, DynadotUnavailableKind.TimedOut, null, requestId);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or IOException)
-        {
-            // A refused address, a broken connection or a failed read means no answer arrived. The message of the
-            // exception can carry the address, so it is not kept as an inner exception. Any other exception is a fault
-            // of the plugin or the host and is not hidden as a network problem.
-            throw Fault(call, DynadotUnavailableKind.Unreachable, null, requestId);
-        }
+            PluginHttpFault.TooLarge => DynadotUnavailableKind.TooLarge,
+            PluginHttpFault.UnexpectedHost => DynadotUnavailableKind.RedirectedAway,
+            PluginHttpFault.TimedOut => DynadotUnavailableKind.TimedOut,
+            _ => DynadotUnavailableKind.Unreachable,
+        };
     }
 
     /// <summary>Builds the exception of a call that got no usable answer.</summary>
@@ -126,32 +124,6 @@ internal sealed class DynadotHttp
         string requestId)
     {
         return new DynadotApiException(call.Operation, kind, status, requestId);
-    }
-
-    /// <summary>
-    /// Refuses an answer that did not come from the address that was called. The transport may follow a redirect, and
-    /// the body of another host is not Dynadot's. An answer that does not report its address is refused too: the client
-    /// always fills it in, so a missing one cannot be vouched for.
-    /// </summary>
-    /// <param name="connection">The account, which names the address.</param>
-    /// <param name="call">The call.</param>
-    /// <param name="requestId">The tracking id of the call.</param>
-    /// <param name="response">The answer, whose body has not been read.</param>
-    /// <exception cref="DynadotApiException">The answer came from another host or port, or not over https.</exception>
-    private static void RequireCalledAddress(
-        DynadotConnection connection,
-        DynadotCall call,
-        string requestId,
-        HttpResponseMessage response)
-    {
-        var final = response.RequestMessage?.RequestUri;
-        if (final is null
-            || final.Scheme != Uri.UriSchemeHttps
-            || !string.Equals(final.Host, connection.BaseUri.Host, StringComparison.OrdinalIgnoreCase)
-            || final.Port != connection.BaseUri.Port)
-        {
-            throw Fault(call, DynadotUnavailableKind.RedirectedAway, (int)response.StatusCode, requestId);
-        }
     }
 
     /// <summary>Builds the request of a call.</summary>
@@ -180,43 +152,5 @@ internal sealed class DynadotHttp
         }
 
         return request;
-    }
-
-    /// <summary>Reads the body of an answer, and stops as soon as it is longer than the limit.</summary>
-    /// <param name="call">The call.</param>
-    /// <param name="requestId">The tracking id of the call.</param>
-    /// <param name="response">The answer.</param>
-    /// <param name="ct">The token that carries the deadline.</param>
-    /// <returns>The body as text.</returns>
-    /// <exception cref="DynadotApiException">The body is announced as longer than the limit, or is.</exception>
-    private static async Task<string> ReadBodyAsync(
-        DynadotCall call,
-        string requestId,
-        HttpResponseMessage response,
-        CancellationToken ct)
-    {
-        if (response.Content.Headers.ContentLength > DynadotLimits.MaxResponseBytes)
-        {
-            throw Fault(call, DynadotUnavailableKind.TooLarge, (int)response.StatusCode, requestId);
-        }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        while (true)
-        {
-            var read = await stream.ReadAsync(chunk.AsMemory(), ct);
-            if (read == 0)
-            {
-                return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-            }
-
-            if (buffer.Length + read > DynadotLimits.MaxResponseBytes)
-            {
-                throw Fault(call, DynadotUnavailableKind.TooLarge, (int)response.StatusCode, requestId);
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
     }
 }

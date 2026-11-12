@@ -1,5 +1,5 @@
 using System.Text;
-using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Wire;
 
@@ -28,7 +28,7 @@ internal sealed record DynadotOrderWire(
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Duration = ").Append(Duration);
-        builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : DynadotMask.Text);
+        builder.Append(", AuthCode = ").Append(AuthCode is null ? "null" : SecretMask.Text);
         builder.Append(", Privacy = ").Append(Privacy);
         return true;
     }

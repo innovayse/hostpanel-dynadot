@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure;
@@ -309,5 +310,17 @@ public sealed class DynadotHttpTests
         Assert.Equal("{\"code\":409}", reply.Body);
         Assert.False(reply.IsSuccess);
         Assert.DoesNotContain("409}", reply.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The plugin reads a 3xx answer and decides itself, so it relies on a client that does not follow redirects;
+    /// the SDK contract proves that the kind of client a host hands out returns the redirect as it is.
+    /// </summary>
+    /// <returns>A task that finishes when the check has run.</returns>
+    [Fact]
+    public async Task Transport_Client_DoesNotFollowARedirect()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }));
     }
 }

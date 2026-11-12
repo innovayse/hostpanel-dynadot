@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Domain;
@@ -20,7 +21,7 @@ internal sealed record DynadotTransfer(
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Domain = ").Append(Domain);
-        builder.Append(", EppCode = ").Append(DynadotMask.Text);
+        builder.Append(", EppCode = ").Append(SecretMask.Text);
         builder.Append(", Privacy = ").Append(Privacy);
         builder.Append(", Contact = ").Append(Contact);
         return true;
