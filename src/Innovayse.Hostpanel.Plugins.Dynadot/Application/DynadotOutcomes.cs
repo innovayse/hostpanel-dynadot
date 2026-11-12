@@ -76,6 +76,17 @@ internal static class DynadotOutcomes
         return new RegistrarOrder(domain.Name, null, true);
     }
 
+    /// <summary>
+    /// Answers an order that Dynadot already has for the same work, which may still be carried out: the earlier try of
+    /// the operation was queued, or its answer was lost.
+    /// </summary>
+    /// <param name="domain">The domain.</param>
+    /// <returns><c>AlreadyApplied</c> with the order, still polling, with the domain name as the reference.</returns>
+    public static ValueResult<RegistrarOrder, RegistrarRefusalReason> AlreadyQueued(DynadotDomainName domain)
+    {
+        return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(Queued(domain));
+    }
+
     /// <summary>Answers a value operation of an account that is not configured.</summary>
     /// <typeparam name="T">The value the operation answers.</typeparam>
     /// <returns>A refusal for access.</returns>

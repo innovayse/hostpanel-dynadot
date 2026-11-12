@@ -17,7 +17,10 @@ internal static class DynadotFailures
     /// <summary>The placeholder the documentation writes where a sentence names the domain.</summary>
     private const string DomainPlaceholder = "[domain_name]";
 
-    /// <summary>The start of the 400 sentence that says another command for the same name is still running.</summary>
+    /// <summary>
+    /// The start of the 400 sentence that says another command is still running. The documentation ends the sentence
+    /// with a variable, a parameter or the domain name, so only the start is fixed and a name must follow it.
+    /// </summary>
     private const string BusyPrefix = "There is another command processing for ";
 
     /// <summary>The 409 sentence that says an order for the same work exists and may still be running.</summary>
@@ -34,7 +37,6 @@ internal static class DynadotFailures
         "Can not find the [domain_name].",
         "Can not find the transferring order in the domain.",
         "No order found.",
-        "Can not find the order item in the order.",
         "Can not find the contact.",
     ];
 
@@ -101,12 +103,16 @@ internal static class DynadotFailures
 
     /// <summary>Tells whether an answer says another command for the same name is still being carried out.</summary>
     /// <param name="error">The parts of the answer the plugin may act on.</param>
-    /// <returns>True for a 400 whose sentence starts with the documented busy words.</returns>
+    /// <returns>
+    /// True for a 400 whose sentence starts with the documented busy words and goes on with a name; the words alone,
+    /// or followed by blanks only, are not the documented sentence.
+    /// </returns>
     public static bool IsBusy(DynadotError error)
     {
         return error.Status == HttpStatusCode.BadRequest
             && error.Description is { } sentence
-            && sentence.StartsWith(BusyPrefix, StringComparison.Ordinal);
+            && sentence.StartsWith(BusyPrefix, StringComparison.Ordinal)
+            && !sentence.AsSpan(BusyPrefix.Length).IsWhiteSpace();
     }
 
     /// <summary>Decides what a 404 means.</summary>

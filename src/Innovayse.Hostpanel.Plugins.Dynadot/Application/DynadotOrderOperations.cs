@@ -114,8 +114,7 @@ internal sealed class DynadotOrderOperations
         var reply = await _api.RegisterAsync(connection, purchase, ct);
         if (reply.Failure == DynadotFailure.OrderExists)
         {
-            // An earlier try of this registration was queued or its answer was lost: its order is the one to wait for.
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(DynadotOutcomes.Queued(domain));
+            return DynadotOutcomes.AlreadyQueued(domain);
         }
 
         if (reply.Failure is { } failure)
@@ -132,9 +131,9 @@ internal sealed class DynadotOrderOperations
     /// <param name="context">The account, the domain, the years and the expiry the host holds.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The order, <c>AlreadyApplied</c> when the expiry is already there, <c>NotFound</c> or a refusal. Without the
-    /// expiry the host holds, a repeat of a renewal whose answer was lost cannot be told from a new one and renews
-    /// again; the host always sends it.
+    /// The order, <c>AlreadyApplied</c> when the expiry is already there or when Dynadot already has an order for the
+    /// renewal, <c>NotFound</c> or a refusal. Without the expiry the host holds, a repeat of a renewal whose answer
+    /// was lost cannot be told from a new one and renews again; the host always sends it.
     /// </returns>
     /// <exception cref="DynadotApiException">The domain shows no expiry, so the year to renew is not known.</exception>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RenewAsync(
@@ -165,6 +164,11 @@ internal sealed class DynadotOrderOperations
         }
 
         var reply = await _api.RenewAsync(loaded.Connection, loaded.Name, context.Years, expires.UtcDateTime.Year, ct);
+        if (reply.Failure == DynadotFailure.OrderExists)
+        {
+            return DynadotOutcomes.AlreadyQueued(loaded.Name);
+        }
+
         return reply.Failure is { } failure
             ? DynadotOutcomes.ValueFailure<RegistrarOrder>(failure)
             : ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(

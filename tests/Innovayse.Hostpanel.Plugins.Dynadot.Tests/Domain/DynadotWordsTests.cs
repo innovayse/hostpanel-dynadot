@@ -33,6 +33,21 @@ public sealed class DynadotWordsTests
         Assert.Null(DynadotWords.RecordType("MX"));
         Assert.Null(DynadotWords.IsPremium("No"));
         Assert.Null(DynadotWords.IsPremium(" yes"));
+        Assert.Null(DynadotWords.Flag("yes"));
+        Assert.Null(DynadotWords.Flag("NO"));
+        Assert.Null(DynadotWords.Flag("Yes "));
+        Assert.Null(DynadotWords.Flag(" No"));
+    }
+
+    /// <summary>The flag words of the documentation's examples are read, and any other word is nothing.</summary>
+    [Fact]
+    public void Flag_ReadsTheDocumentedWords()
+    {
+        Assert.True(DynadotWords.Flag("Yes"));
+        Assert.False(DynadotWords.Flag("No"));
+        Assert.Null(DynadotWords.Flag("true"));
+        Assert.Null(DynadotWords.Flag("maybe"));
+        Assert.Null(DynadotWords.Flag(string.Empty));
     }
 
     /// <summary>The premium words of a search answer are read from their table.</summary>
