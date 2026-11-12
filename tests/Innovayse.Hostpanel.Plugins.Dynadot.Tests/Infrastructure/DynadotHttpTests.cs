@@ -122,19 +122,19 @@ public sealed class DynadotHttpTests
 
     /// <summary>Rate limiting and server errors throw with their own kinds, and the message holds no body.</summary>
     /// <param name="status">The HTTP status.</param>
-    /// <param name="kind">The expected kind.</param>
+    /// <param name="expected">The expected kind, as its number.</param>
     [Theory]
-    [InlineData(HttpStatusCode.TooManyRequests, DynadotUnavailableKind.RateLimited)]
-    [InlineData(HttpStatusCode.InternalServerError, DynadotUnavailableKind.ServerError)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, DynadotUnavailableKind.ServerError)]
-    public async Task SendAsync_LimitedOrFailing_ThrowsWithTheKind(HttpStatusCode status, DynadotUnavailableKind kind)
+    [InlineData(HttpStatusCode.TooManyRequests, 1)]
+    [InlineData(HttpStatusCode.InternalServerError, 2)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 2)]
+    public async Task SendAsync_LimitedOrFailing_ThrowsWithTheKind(HttpStatusCode status, int expected)
     {
         var handler = ScriptedHandler.Always(status, "{\"error\":{\"description\":\"jane@example.test\"}}");
 
         var thrown = await Assert.ThrowsAsync<DynadotApiException>(
             () => Http(handler).SendAsync(DynadotHarness.CheckedConnection(), Get(), CancellationToken.None));
 
-        Assert.Equal(kind, thrown.Kind);
+        Assert.Equal((DynadotUnavailableKind)expected, thrown.Kind);
         Assert.Contains("HTTP " + (int)status, thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("jane@example.test", thrown.Message, StringComparison.Ordinal);
     }
