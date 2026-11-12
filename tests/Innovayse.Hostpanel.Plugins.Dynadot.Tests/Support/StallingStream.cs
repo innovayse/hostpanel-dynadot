@@ -3,6 +3,12 @@ namespace Innovayse.Hostpanel.Plugins.Dynadot.Tests.Support;
 /// <summary>A readable stream that never delivers a byte and only ends when its reader gives up.</summary>
 internal sealed class StallingStream : Stream
 {
+    /// <summary>Completes when the reader has asked for its first bytes.</summary>
+    private readonly TaskCompletionSource _readEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Gets a task that completes when the reader has asked for its first bytes.</summary>
+    public Task ReadEntered => _readEntered.Task;
+
     /// <inheritdoc/>
     public override bool CanRead => true;
 
@@ -36,6 +42,7 @@ internal sealed class StallingStream : Stream
     /// <inheritdoc/>
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
+        _readEntered.TrySetResult();
         await Task.Delay(Timeout.Infinite, cancellationToken);
         return 0;
     }

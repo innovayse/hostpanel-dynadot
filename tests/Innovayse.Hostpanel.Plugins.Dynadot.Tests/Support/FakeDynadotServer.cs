@@ -316,7 +316,7 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
 
         return action switch
         {
-            string.Empty => Info(name, domain),
+            "" => Info(name, domain),
             "renew" => Renew(domain, body),
             "transfer_auth_code" => Json(HttpStatusCode.OK, new JsonObject { ["auth_code"] = domain.AuthCode }),
             "nameservers" => Change(() => domain.Nameservers = Servers(body)),
