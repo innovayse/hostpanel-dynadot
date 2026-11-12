@@ -75,6 +75,8 @@ public sealed class DynadotApiClientTests
     [InlineData("\"status\":\"active\"", "\"status\":\"almost\"")]
     [InlineData("\"status\":\"active\"", "\"state\":\"active\"")]
     [InlineData("\"locked\":\"Yes\"", "\"locked\":\"perhaps\"")]
+    [InlineData("\"locked\":\"Yes\"", "\"locked\":\"yes\"")]
+    [InlineData("\"locked\":\"Yes\"", "\"locked\":\" Yes\"")]
     [InlineData("\"renew_option\":\"auto\"", "\"renew_option\":\"sometimes\"")]
     [InlineData("\"expiration_date\":1800000000000", "\"expiration_date\":\"soon\"")]
     [InlineData("{\"code\":200,", "{\"code\":201,")]
@@ -164,6 +166,25 @@ public sealed class DynadotApiClientTests
         Assert.DoesNotContain("example.com", thrown.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The busy words with nothing after them are not the documented sentence: the answer is unexpected, not busy.
+    /// </summary>
+    /// <param name="sentence">The sentence of the error: the busy words alone or with blanks only after them.</param>
+    [Theory]
+    [InlineData("There is another command processing for ")]
+    [InlineData("There is another command processing for   ")]
+    public async Task RenewAsync_BusyWordsWithoutAName_ThrowsUnexpectedAndNotBusy(string sentence)
+    {
+        var rig = ClientRig.Answering(
+            HttpStatusCode.BadRequest,
+            "{\"code\":400,\"message\":\"Bad Request\",\"error\":{\"description\":\"" + sentence + "\"}}");
+
+        var thrown = await Assert.ThrowsAsync<DynadotApiException>(
+            () => rig.Client.RenewAsync(rig.Connection, rig.Domain, 1, 2027, CancellationToken.None));
+
+        Assert.Equal(DynadotUnavailableKind.Unexpected, thrown.Kind);
+    }
+
     /// <summary>A search answer is read, and a premium name is not available to this plugin.</summary>
     /// <param name="available">The member as the answer writes it.</param>
     /// <param name="premium">The premium word.</param>
@@ -193,6 +214,8 @@ public sealed class DynadotApiClientTests
     [InlineData("{\"domain_name\":\"example.com\",\"premium\":\"no\"}")]
     [InlineData("{\"domain_name\":\"example.com\",\"available\":\"Yes\",\"premium\":\"maybe\"}")]
     [InlineData("{\"domain_name\":\"example.com\",\"available\":\"Yes\"}")]
+    [InlineData("{\"domain_name\":\"example.com\",\"available\":\"yes\",\"premium\":\"no\"}")]
+    [InlineData("{\"domain_name\":\"example.com\",\"available\":\"NO\",\"premium\":\"no\"}")]
     public async Task CheckAvailabilityAsync_UndocumentedAnswer_Throws(string data)
     {
         var rig = ClientRig.Answering(HttpStatusCode.OK, Ok(data));

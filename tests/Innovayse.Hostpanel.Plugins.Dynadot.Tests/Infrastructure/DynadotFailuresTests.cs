@@ -111,6 +111,23 @@ public sealed class DynadotFailuresTests
         Assert.False(DynadotFailures.IsBusy(new DynadotError(HttpStatusCode.BadRequest, "Something is wrong.")));
     }
 
+    /// <summary>
+    /// The documentation ends the busy sentence with a name, so the words with nothing after them, or with blanks
+    /// only, are not the sentence and are not classified either.
+    /// </summary>
+    /// <param name="sentence">The sentence: the busy words alone, with blanks only after them, or cut short.</param>
+    [Theory]
+    [InlineData("There is another command processing for ")]
+    [InlineData("There is another command processing for   ")]
+    [InlineData("There is another command processing for")]
+    public void IsBusy_BusyWordsWithoutAName_AreNotBusy(string sentence)
+    {
+        var error = new DynadotError(HttpStatusCode.BadRequest, sentence);
+
+        Assert.False(DynadotFailures.IsBusy(error));
+        Assert.Null(DynadotFailures.Classify(error, "example.com"));
+    }
+
     /// <summary>A status the documentation does not give for a refusal is not placed.</summary>
     /// <param name="status">The HTTP status.</param>
     [Theory]

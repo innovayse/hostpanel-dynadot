@@ -78,7 +78,7 @@ internal sealed class DynadotTransferOperations
 
         if (orders.Value.Any(order => order.IsUnderWay))
         {
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(DynadotOutcomes.Queued(domain));
+            return DynadotOutcomes.AlreadyQueued(domain);
         }
 
         var transfer = new DynadotTransfer(
@@ -90,8 +90,7 @@ internal sealed class DynadotTransferOperations
         return reply.Failure switch
         {
             null => ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(DynadotOutcomes.Queued(domain)),
-            DynadotFailure.OrderExists => ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
-                DynadotOutcomes.Queued(domain)),
+            DynadotFailure.OrderExists => DynadotOutcomes.AlreadyQueued(domain),
             { } failure => DynadotOutcomes.Refused<RegistrarOrder>(failure),
         };
     }

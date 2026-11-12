@@ -15,19 +15,36 @@ public sealed class DynadotWireValuesTests
         return document.RootElement.Clone();
     }
 
-    /// <summary>A flag is read from a boolean and from the words of the documentation.</summary>
+    /// <summary>A flag is read from a boolean and from the two words the documentation's examples show.</summary>
     /// <param name="json">The member.</param>
     /// <param name="expected">The flag.</param>
     [Theory]
     [InlineData("true", true)]
     [InlineData("false", false)]
     [InlineData("\"Yes\"", true)]
-    [InlineData("\"no\"", false)]
-    [InlineData("\"TRUE\"", true)]
-    public void TryFlag_ReadsBooleansAndWords(string json, bool expected)
+    [InlineData("\"No\"", false)]
+    public void TryFlag_ReadsBooleansAndTheDocumentedWords(string json, bool expected)
     {
         Assert.True(DynadotWireValues.TryFlag(Element(json), out var value));
         Assert.Equal(expected, value);
+    }
+
+    /// <summary>A flag word is compared exactly: another case, blanks or another word is not a flag.</summary>
+    /// <param name="json">The member, a string that is not exactly the word Yes or the word No.</param>
+    [Theory]
+    [InlineData("\"yes\"")]
+    [InlineData("\"YES\"")]
+    [InlineData("\"no\"")]
+    [InlineData("\"NO\"")]
+    [InlineData("\" Yes\"")]
+    [InlineData("\"No \"")]
+    [InlineData("\"true\"")]
+    [InlineData("\"False\"")]
+    [InlineData("\"\"")]
+    public void TryFlag_AnyOtherSpellingOfAWord_IsRefused(string json)
+    {
+        Assert.False(DynadotWireValues.TryFlag(Element(json), out var value));
+        Assert.Null(value);
     }
 
     /// <summary>An absent flag is no flag, and a flag that is present but unreadable is refused.</summary>

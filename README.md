@@ -42,7 +42,9 @@ and on every repeat.
 - **Renew** (`GET /domains/{domain}`, `POST /domains/{domain}/renew`): Dynadot wants the year the registration now ends
   in, so the domain is read first. Idempotent through `CurrentExpiresAt`: when the expiry Dynadot shows is already at or
   past that date plus the years, the answer is `AlreadyApplied` and nothing is sent. Without `CurrentExpiresAt` (the host
-  always sends it) a repeat of a renewal whose answer was lost cannot be told from a new one and renews again.
+  always sends it) a repeat of a renewal whose answer was lost cannot be told from a new one and renews again. A renewal
+  that meets the sentence `Order exists already.`, which the documentation lists for the renewal, finds the earlier
+  order: the answer is `AlreadyApplied` with an order that keeps polling, as for a registration or a transfer.
 - **Check an order** (`GET /domains/{domain}`, `GET /domains/{domain}/transfer_status`): Active ends the polling, a word
   that takes the domain away is refused, a transfer order that failed is refused as `TransferNotAllowed`, and a pending
   order keeps polling.
@@ -97,19 +99,23 @@ that says the key has no account is `AccessDenied`. This exception to deciding f
 in [rules/code-style.md](rules/code-style.md). Everything else throws: any other 400, 403 or 409, a 404 with a sentence
 the documentation does not give, a status the documentation gives for no refusal, a body that is not JSON of the
 documented shape, a body whose `code` differs from the HTTP status, a word outside the documented ones, and a
-confirmation without the member that proves the work. The sentence that starts `There is another command processing for` throws
-the kind `Busy`, so the host retries later instead of being told the work was refused.
+confirmation without the member that proves the work. The sentence that starts `There is another command processing for`
+and goes on with a name (the documentation ends it with a variable) throws the kind `Busy`, so the host retries later
+instead of being told the work was refused; those words with no name after them are an unexpected answer.
 
 The first registration depends on one sentence, because Dynadot gives no code for it: `GET /domains/{domain}` answers a
 domain the account does not hold with a 404 and `Can not find the domain in the account.`, and only that exact sentence
 means the domain is free to register. Any other 404 sentence throws, so a changed sentence stops the registration with a
-retryable error instead of looping or ordering twice. A registration or a transfer that meets `Order exists already.`
-(an earlier try was queued or its answer was lost) is answered `AlreadyApplied` with an order that keeps polling, as a
-transfer does when it finds its earlier order. A domain bought whose renewal setting is then refused throws the kind
-`Incomplete`; the host repeats the registration, which finds the domain and writes the setting again.
+retryable error instead of looping or ordering twice. A registration, a transfer or a renewal that meets
+`Order exists already.` (an earlier try was queued or its answer was lost) is answered `AlreadyApplied` with an order
+that keeps polling, as a transfer does when it finds its earlier order. The documentation lists that sentence for the
+transfer and the renewal, not for the registration, which is answered the same way. A domain bought whose renewal
+setting is then refused throws the kind `Incomplete`; the host repeats the registration, which finds the domain and
+writes the setting again.
 
-Vendor words (a status, a renewal or privacy word, a record type, a premium word) are read from explicit tables and
-compared exactly: same case, no trimming. A word outside a table is an unexpected answer and throws.
+Vendor words (a status, a renewal or privacy word, a record type, a premium word, the `Yes` and `No` of a flag) are read
+from explicit tables and compared exactly: same case, no trimming. A word outside a table is an unexpected answer and
+throws.
 
 Rate limiting (429), a server error (5xx), a missed deadline, a transport failure (including one while the body is read),
 an answer from another host, port or scheme, and an answer longer than 4 MiB throw `DynadotApiException`, whose `Kind`
@@ -122,9 +128,10 @@ deadline runs on the plugin's `TimeProvider`.
 Every request carries `Authorization: Bearer {key}`, `Accept: application/json` and an `X-Request-ID` that is a UUID. The
 calls the documentation marks as needing a signature also carry `X-Signature`: the base64 text of the HMAC-SHA256, keyed
 with the API secret, of the key, the path with its query, the request id and the body, each on a line of its own. Calls the
-documentation marks as not needing one (the search and the transfer status) are sent without it; the removal of records is signed over its body like every change.
-The secret only signs and is never sent; neither it nor the key is ever in an address, a log line, an exception or a
-printed record.
+documentation marks as not needing one (the search and the transfer status) are sent without it. The documentation marks
+the removal of records as not needing one either, but the plugin signs it over its body like every call that changes
+data (see the assumptions below). The secret only signs and is never sent; neither it nor the key is ever in an
+address, a log line, an exception or a printed record.
 
 ### Not offered
 
@@ -167,8 +174,13 @@ them in the sandbox before the first release:
   (compact JSON, UTF-8).
 - Time stamps (`expiration_date`) are in milliseconds since 1970, as the examples suggest. The renewal year is the UTC year
   of the expiry.
-- Flags that the documentation types as booleans come as `Yes`, `No`, `true` or `false` (its examples show words); other
-  words make the reply unexpected.
+- Flags (`available` of a search, `locked` of a domain) come as a JSON boolean or as the exact words `Yes` and `No`. The
+  documentation types them as booleans and its examples show those two words; any other spelling, such as lower case, is
+  an unexpected answer and throws.
+- The sentences of the tables in `DynadotFailures` are the ones the documentation lists in the error lists of the calls
+  the plugin makes (checked against the documentation on 12 November 2026), with the placeholder of the domain name
+  filled in. That the live and sandbox answers use exactly these words is not checked; a sentence that differs makes the
+  call throw and is never taken for a refusal.
 - The status of a domain is `active` for a usable domain, and every other word of the documented list is final. The
   status of a transfer order is `Transferred` when complete, `Created` or `Added` while pending, and `Failed`,
   `Not Transfered`, `Cancelled` or `Canceled` when it failed; the documentation gives these words for order items, and
@@ -180,9 +192,12 @@ them in the sandbox before the first release:
 - A transfer in is accepted with 200 or 202, and an order id is not returned, so the order is found by the transfer status.
 - `GET /domains/{domain}` answers a domain the account does not hold with a 404 and the sentence `Can not find the domain
   in the account.`, which every first registration depends on.
-- Removing records with a signed body on `DELETE` is accepted.
+- Removing records with a signed body on `DELETE` is accepted. The documentation of the removal marks the signature as
+  not required and documents a JSON body, while its general text says a `DELETE` has no body. The plugin sends the body
+  and signs it like every call that changes data; the documentation does not settle whether Dynadot accepts that.
 - A zone is Dynadot's when `glue_type` is `dns`, and `domain_info` lists the records of the zone in `glue_info` as the
-  records call does.
+  records call does. The documentation lists the glue types in lower case, but its example writes one in capitals
+  (`REGISTRAR_PARKING`); the plugin matches the lower case word exactly.
 - The host maps `api_username` to the account name, `api_key` to the API key and `test_mode` to the test mode.
 
 ## Brand assets

@@ -61,6 +61,27 @@ public sealed class DynadotRenewalTests
         Assert.Equal(new DateTimeOffset(2028, 3, 1, 0, 0, 0, TimeSpan.Zero), domain.Expires);
     }
 
+    /// <summary>
+    /// A renewal that meets the queued order of an earlier try is found, not refused, and keeps polling like a
+    /// registration or a transfer that meets its earlier order.
+    /// </summary>
+    [Fact]
+    public async Task RenewAsync_OrderExistsAlready_IsAlreadyAppliedAndKeepsPolling()
+    {
+        var harness = new DynadotHarness();
+        var domain = harness.Hold(Name, queued => queued.RenewalQueued = true);
+        var context = new RegistrarRenewContext(harness.Connection(), harness.DomainOf(Name), 1, domain.Expires);
+
+        var result = await harness.Plugin.RenewAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal(Name, result.Value?.RegistrarRef);
+        Assert.True(result.Value?.RequiresPolling);
+        Assert.Null(result.Value?.ExpiresAt);
+        Assert.Single(harness.Server.Requests, request => request.PathEndsWith("/renew"));
+        Assert.Equal(new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero), domain.Expires);
+    }
+
     /// <summary>Without the expiry the host holds, a repeat cannot be told from a new renewal.</summary>
     [Fact]
     public async Task RenewAsync_WithoutTheHeldExpiry_RenewsAgainOnARepeat()

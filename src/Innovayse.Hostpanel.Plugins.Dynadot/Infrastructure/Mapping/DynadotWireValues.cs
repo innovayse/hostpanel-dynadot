@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Mapping;
 
@@ -11,13 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Mapping;
 /// </summary>
 internal static class DynadotWireValues
 {
-    /// <summary>The words of the documentation that stand for true, compared without regard to case.</summary>
-    private static readonly string[] TrueWords = ["yes", "true"];
-
-    /// <summary>The words of the documentation that stand for false, compared without regard to case.</summary>
-    private static readonly string[] FalseWords = ["no", "false"];
-
-    /// <summary>Reads a flag.</summary>
+    /// <summary>Reads a flag, written as a boolean or as one of the words of the flag table.</summary>
     /// <param name="element">The member, or null when the answer has none.</param>
     /// <param name="value">The flag, or null when the member is absent.</param>
     /// <returns>False when the member is present but is neither a boolean nor one of the words of the flag.</returns>
@@ -38,20 +33,8 @@ internal static class DynadotWireValues
                 value = false;
                 return true;
             case JsonValueKind.String:
-                var text = member.GetString()?.Trim() ?? string.Empty;
-                if (TrueWords.Contains(text, StringComparer.OrdinalIgnoreCase))
-                {
-                    value = true;
-                    return true;
-                }
-
-                if (FalseWords.Contains(text, StringComparer.OrdinalIgnoreCase))
-                {
-                    value = false;
-                    return true;
-                }
-
-                return false;
+                value = DynadotWords.Flag(member.GetString() ?? string.Empty);
+                return value is not null;
             default:
                 return false;
         }

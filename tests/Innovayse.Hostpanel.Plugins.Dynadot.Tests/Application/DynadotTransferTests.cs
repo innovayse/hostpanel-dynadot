@@ -53,6 +53,21 @@ public sealed class DynadotTransferTests
         Assert.Single(harness.Server.Requests, request => request.PathEndsWith("/transfer_in"));
     }
 
+    /// <summary>A transfer that meets the queued order of an earlier try finds it and keeps polling.</summary>
+    [Fact]
+    public async Task TransferAsync_OrderExistsAlready_FindsTheEarlierOrder()
+    {
+        var harness = new DynadotHarness();
+        harness.Server.Queued.Add(Name);
+
+        var result = await harness.Plugin.TransferAsync(Context(harness), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal(Name, result.Value?.RegistrarRef);
+        Assert.True(result.Value?.RequiresPolling);
+        Assert.Empty(harness.Server.TransferStatuses(Name));
+    }
+
     /// <summary>A repeat after a lost answer finds the order the first call placed.</summary>
     [Fact]
     public async Task TransferAsync_AnswerLost_TheRepeatFindsTheOrder()

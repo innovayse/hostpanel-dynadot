@@ -54,7 +54,9 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
     /// <summary>Gets the names the fake reports as premium names.</summary>
     public HashSet<string> Premium { get; } = [];
 
-    /// <summary>Gets the names for which the fake already has a queued registration order but no domain yet.</summary>
+    /// <summary>
+    /// Gets the names for which the fake already has a queued registration or transfer order but no domain yet.
+    /// </summary>
     public HashSet<string> Queued { get; } = [];
 
     /// <summary>Gets or sets a value that says whether the fake refuses to change the renewal setting.</summary>
@@ -470,6 +472,11 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
     /// <returns>The response.</returns>
     private HttpResponseMessage Renew(FakeDomain domain, JsonObject body)
     {
+        if (domain.RenewalQueued)
+        {
+            return Refuse(HttpStatusCode.Conflict, "Order exists already.");
+        }
+
         if (body["year"]!.GetValue<int>() != domain.Expires.UtcDateTime.Year)
         {
             return Refuse(HttpStatusCode.BadRequest, "Expiration year does not match.");
@@ -494,6 +501,11 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
         if (_domains.ContainsKey(name) || body["domain"]!["auth_code"] is null)
         {
             return Refuse(HttpStatusCode.Conflict, "The domain is not available");
+        }
+
+        if (Queued.Contains(name))
+        {
+            return Refuse(HttpStatusCode.Conflict, "Order exists already.");
         }
 
         if (!_transfers.TryGetValue(name, out var orders))

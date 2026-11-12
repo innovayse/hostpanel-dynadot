@@ -21,6 +21,17 @@ internal static class DynadotWords
     /// <summary>The premium words of a name that is a premium name, or may be one.</summary>
     private static readonly string[] PremiumNames = ["yes", "unknown"];
 
+    /// <summary>
+    /// The flag words of an answer and the flags they stand for. The documentation types a flag as a boolean and its
+    /// examples write the words in this spelling, so no other spelling is a flag.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, bool> FlagWords =
+        new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["Yes"] = true,
+            ["No"] = false,
+        };
+
     /// <summary>The status word of a domain that is registered and usable.</summary>
     private const string ActiveStatus = "active";
 
@@ -140,6 +151,14 @@ internal static class DynadotWords
         }
 
         return PremiumNames.Contains(word, StringComparer.Ordinal) ? true : null;
+    }
+
+    /// <summary>Reads the word of a flag, such as the availability of a name or the lock of a domain.</summary>
+    /// <param name="word">The word Dynadot gave.</param>
+    /// <returns>The flag, or null for a word that is not in the documentation.</returns>
+    public static bool? Flag(string word)
+    {
+        return FlagWords.TryGetValue(word, out var flag) ? flag : null;
     }
 
     /// <summary>Reads the renewal word of a domain.</summary>

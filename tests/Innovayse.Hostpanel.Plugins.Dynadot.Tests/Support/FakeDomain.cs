@@ -33,6 +33,9 @@ internal sealed class FakeDomain
     /// <summary>Gets or sets the time to live of the zone, in seconds.</summary>
     public int Ttl { get; set; } = 300;
 
+    /// <summary>Gets or sets a value that says whether an earlier renewal order of the domain is queued.</summary>
+    public bool RenewalQueued { get; set; }
+
     /// <summary>Gets or sets the id of the registrant contact.</summary>
     public int RegistrantContactId { get; set; }
 
