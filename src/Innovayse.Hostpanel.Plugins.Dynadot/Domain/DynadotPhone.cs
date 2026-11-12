@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 
@@ -84,7 +85,7 @@ internal sealed record DynadotPhone
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("CountryCode = ").Append(CountryCode);
-        builder.Append(", Number = ").Append(DynadotMask.Text);
+        builder.Append(", Number = ").Append(SecretMask.Text);
         return true;
     }
 }

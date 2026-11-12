@@ -6,6 +6,8 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
 ### Fixed
 
 - A flag (`available` of a search, `locked` of a domain) is read as a JSON boolean or as the exact word `Yes` or `No`, the spellings the documentation shows, from one table in `DynadotWords`. Another case, blanks, or `true` and `false` as text are an unexpected answer that throws, like every other vendor word.
@@ -14,6 +16,9 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- The plugin is built on `Hostpanel.Sdk` 3.7.0, pinned to exactly that version.
+- The mask printed in place of a secret is the SDK's `SecretMask.Text`; the local `DynadotMask` is removed.
+- The bounded send, the bounded read of the body, the deadline and the check of the final host are the SDK's `PluginHttp`. The hand written copies in `DynadotHttp` are removed, and a fault of `PluginHttp` is mapped to the plugin's own `DynadotApiException` in one place. The deadline now bounds the send and the read of the body each, not the two together, and a failure of that kind carries no HTTP status. A test runs `PluginHttpContract.AssertRedirectIsNotFollowedAsync`.
 - The sentence tables were checked against the error lists of the documentation for every call the plugin makes. The sentence `Can not find the order item in the order.` is removed, because only a call the plugin never makes documents it.
 - The README lists what only the sandbox can settle: the wording of the live answers, the signed `DELETE` of the removal of records (the documentation marks that call as not needing a signature) and the spelling of the glue type.
 

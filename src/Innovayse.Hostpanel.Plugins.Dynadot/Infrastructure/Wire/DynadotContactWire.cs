@@ -1,5 +1,5 @@
 using System.Text;
-using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Wire;
 
@@ -33,7 +33,7 @@ internal sealed record DynadotContactWire(
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Contact = ").Append(DynadotMask.Text);
+        builder.Append("Contact = ").Append(SecretMask.Text);
         return true;
     }
 }

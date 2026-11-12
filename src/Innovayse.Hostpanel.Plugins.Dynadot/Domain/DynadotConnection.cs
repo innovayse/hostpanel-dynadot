@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain.Enums;
 
@@ -77,8 +78,8 @@ internal sealed record DynadotConnection(string Key, string Secret, Uri BaseUri)
     /// <returns>Always true: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Key = ").Append(DynadotMask.Text);
-        builder.Append(", Secret = ").Append(DynadotMask.Text);
+        builder.Append("Key = ").Append(SecretMask.Text);
+        builder.Append(", Secret = ").Append(SecretMask.Text);
         builder.Append(", BaseUri = ").Append(BaseUri);
         return true;
     }
