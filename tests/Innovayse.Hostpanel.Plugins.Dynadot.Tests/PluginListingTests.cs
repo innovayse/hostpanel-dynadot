@@ -168,7 +168,7 @@ public sealed partial class PluginListingTests
         var logo = RepositoryFiles.ReadText("design/dynadot-logo.svg");
         var mark = Regex.Match(icon, "<path [^>]*d=\"([^\"]+)\"").Groups[1].Value;
 
-        Assert.Equal(1, Regex.Matches(icon, "<path ").Count);
+        Assert.Single(Regex.Matches(icon, "<path "));
         Assert.NotEmpty(mark);
         Assert.Contains(mark, logo, StringComparison.Ordinal);
         Assert.DoesNotContain("<image", icon, StringComparison.Ordinal);

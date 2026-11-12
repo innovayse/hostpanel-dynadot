@@ -1,6 +1,5 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
-using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Dynadot.Tests.Support;
