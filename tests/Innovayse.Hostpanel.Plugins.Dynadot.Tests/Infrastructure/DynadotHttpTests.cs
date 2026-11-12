@@ -176,6 +176,16 @@ public sealed class DynadotHttpTests
         Assert.DoesNotContain("leaked", thrown.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A fault that is not a network fault is not hidden as one.</summary>
+    [Fact]
+    public async Task SendAsync_FaultThatIsNotANetworkFault_IsNotWrapped()
+    {
+        var handler = new ScriptedHandler((_, _) => throw new InvalidOperationException("a bug"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Http(handler).SendAsync(DynadotHarness.CheckedConnection(), Get(), CancellationToken.None));
+    }
+
     /// <summary>A connection that breaks while the body is read is an unreachable Dynadot, without its cause.</summary>
     [Fact]
     public async Task SendAsync_BodyReadBreaks_IsUnreachableWithoutTheCause()

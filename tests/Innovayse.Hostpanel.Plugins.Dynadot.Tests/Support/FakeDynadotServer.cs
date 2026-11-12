@@ -54,6 +54,12 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
     /// <summary>Gets the names the fake reports as premium names.</summary>
     public HashSet<string> Premium { get; } = [];
 
+    /// <summary>Gets the names for which the fake already has a queued registration order but no domain yet.</summary>
+    public HashSet<string> Queued { get; } = [];
+
+    /// <summary>Gets or sets a value that says whether the fake refuses to change the renewal setting.</summary>
+    public bool RefuseRenewOption { get; set; }
+
     /// <summary>Gets or sets a value that says whether the account has too little balance for an order.</summary>
     public bool OutOfFunds { get; set; }
 
@@ -130,6 +136,13 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
         _domains[name] = new FakeDomain { Expires = new DateTimeOffset(2028, 3, 1, 0, 0, 0, TimeSpan.Zero) };
     }
 
+    /// <summary>Finishes the pending transfers of a domain while the domain has not shown in the account yet.</summary>
+    /// <param name="name">The domain name.</param>
+    public void FinishTransferWithoutDomain(string name)
+    {
+        _transfers[name] = _transfers[name].Select(order => (order.Id, "Transferred")).ToList();
+    }
+
     /// <summary>Marks the pending transfers of a domain as failed.</summary>
     /// <param name="name">The domain name.</param>
     public void FailTransfer(string name)
@@ -193,8 +206,7 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
     /// <returns>False for the calls the documentation marks as not needing one.</returns>
     private static bool NeedsSignature(HttpMethod method, string action)
     {
-        return !(method == HttpMethod.Get && action is "search" or "transfer_status")
-            && !(method == HttpMethod.Delete && action == "records");
+        return !(method == HttpMethod.Get && action is "search" or "transfer_status");
     }
 
     /// <summary>Writes the contact members the fake keeps, from a request body.</summary>
@@ -320,6 +332,7 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
             "renew" => Renew(domain, body),
             "transfer_auth_code" => Json(HttpStatusCode.OK, new JsonObject { ["auth_code"] = domain.AuthCode }),
             "nameservers" => Change(() => domain.Nameservers = Servers(body)),
+            "renew_option" when RefuseRenewOption => Refuse(HttpStatusCode.PaymentRequired, "Insufficient funds."),
             "renew_option" => Change(() => domain.RenewOption = body["renew_option"]!.GetValue<string>()),
             "privacy" => Change(() => domain.Privacy = body["privacy_level"]!.GetValue<string>()),
             "domain_lock" => Change(() => domain.Locked = body["lock"]!.GetValue<bool>()),
@@ -407,6 +420,11 @@ internal sealed class FakeDynadotServer : HttpMessageHandler
             return Refuse(
                 HttpStatusCode.Conflict,
                 "The domain is already owned by your account and cannot be purchased again.");
+        }
+
+        if (Queued.Contains(name))
+        {
+            return Refuse(HttpStatusCode.Conflict, "Order exists already.");
         }
 
         if (Taken.Contains(name))

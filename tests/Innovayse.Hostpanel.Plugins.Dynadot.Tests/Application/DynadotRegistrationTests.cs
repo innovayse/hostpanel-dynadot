@@ -149,6 +149,34 @@ public sealed class DynadotRegistrationTests
         Assert.False(poor.Server.Holds(Name));
     }
 
+    /// <summary>A repeat that meets the queued order of the first try finds it instead of throwing.</summary>
+    [Fact]
+    public async Task RegisterAsync_OrderExistsAlready_FindsTheEarlierOrder()
+    {
+        var harness = new DynadotHarness();
+        harness.Server.Queued.Add(Name);
+
+        var result = await harness.Plugin.RegisterAsync(Context(harness), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.True(result.Value?.RequiresPolling);
+        Assert.False(harness.Server.Holds(Name));
+    }
+
+    /// <summary>A bought domain whose renewal setting is refused throws the incomplete kind.</summary>
+    [Fact]
+    public async Task RegisterAsync_RenewalSettingRefused_ThrowsIncomplete()
+    {
+        var harness = new DynadotHarness();
+        harness.Server.RefuseRenewOption = true;
+
+        var thrown = await Assert.ThrowsAsync<DynadotApiException>(
+            () => harness.Plugin.RegisterAsync(Context(harness, true), CancellationToken.None));
+
+        Assert.Equal(DynadotUnavailableKind.Incomplete, thrown.Kind);
+        Assert.True(harness.Server.Holds(Name));
+    }
+
     /// <summary>Input that can never work is refused before anything is sent.</summary>
     [Fact]
     public async Task RegisterAsync_DeterministicInputFaults_AreRefusedWithoutARequest()

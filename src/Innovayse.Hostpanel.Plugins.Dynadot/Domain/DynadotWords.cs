@@ -6,12 +6,20 @@ namespace Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 /// <summary>
 /// Dynadot's own words for the closed sets the plugin reads and writes, each written once in an explicit table. A word
 /// outside a table is not guessed at: the reading methods answer null and the caller treats the answer as unexpected,
-/// so a word the documentation does not give can never be taken for a state.
+/// so a word the documentation does not give can never be taken for a state. A word is compared exactly, with an
+/// ordinal comparison, without trimming and in the case the table gives, because the documentation shows no
+/// variants.
 /// </summary>
 internal static class DynadotWords
 {
     /// <summary>The glue type word that means Dynadot hosts the zone of the domain.</summary>
     public const string HostedZone = "dns";
+
+    /// <summary>The premium word of a name that is not a premium name.</summary>
+    private const string NotPremium = "no";
+
+    /// <summary>The premium words of a name that is a premium name, or may be one.</summary>
+    private static readonly string[] PremiumNames = ["yes", "unknown"];
 
     /// <summary>The status word of a domain that is registered and usable.</summary>
     private const string ActiveStatus = "active";
@@ -90,13 +98,12 @@ internal static class DynadotWords
     /// </returns>
     public static DynadotDomainStatus? DomainStatus(string word)
     {
-        var text = word.Trim();
-        if (string.Equals(text, ActiveStatus, StringComparison.OrdinalIgnoreCase))
+        if (word == ActiveStatus)
         {
             return DynadotDomainStatus.Active;
         }
 
-        return EndedStatuses.Contains(text, StringComparer.OrdinalIgnoreCase) ? DynadotDomainStatus.Failed : null;
+        return EndedStatuses.Contains(word, StringComparer.Ordinal) ? DynadotDomainStatus.Failed : null;
     }
 
     /// <summary>Reads the status word of a transfer order.</summary>
@@ -104,20 +111,35 @@ internal static class DynadotWords
     /// <returns>The state, or null for a word that is not in the documentation.</returns>
     public static DynadotTransferState? TransferState(string word)
     {
-        var text = word.Trim();
-        if (TransferredStatuses.Contains(text, StringComparer.OrdinalIgnoreCase))
+        if (TransferredStatuses.Contains(word, StringComparer.Ordinal))
         {
             return DynadotTransferState.Transferred;
         }
 
-        if (PendingTransferStatuses.Contains(text, StringComparer.OrdinalIgnoreCase))
+        if (PendingTransferStatuses.Contains(word, StringComparer.Ordinal))
         {
             return DynadotTransferState.Pending;
         }
 
-        return FailedTransferStatuses.Contains(text, StringComparer.OrdinalIgnoreCase)
+        return FailedTransferStatuses.Contains(word, StringComparer.Ordinal)
             ? DynadotTransferState.Failed
             : null;
+    }
+
+    /// <summary>Reads the premium word of a search answer.</summary>
+    /// <param name="word">The word Dynadot gave.</param>
+    /// <returns>
+    /// False for a name that is not a premium name, true for a premium name and for one whose price is not known, and
+    /// null for a word that is not in the documentation.
+    /// </returns>
+    public static bool? IsPremium(string word)
+    {
+        if (word == NotPremium)
+        {
+            return false;
+        }
+
+        return PremiumNames.Contains(word, StringComparer.Ordinal) ? true : null;
     }
 
     /// <summary>Reads the renewal word of a domain.</summary>
@@ -125,7 +147,7 @@ internal static class DynadotWords
     /// <returns>The setting, or null for a word that is not in the documentation.</returns>
     public static DynadotRenewOption? RenewOption(string word)
     {
-        return RenewWords.Where(pair => string.Equals(pair.Value, word.Trim(), StringComparison.OrdinalIgnoreCase))
+        return RenewWords.Where(pair => string.Equals(pair.Value, word, StringComparison.Ordinal))
             .Select(pair => (DynadotRenewOption?)pair.Key)
             .FirstOrDefault();
     }
@@ -146,7 +168,7 @@ internal static class DynadotWords
     /// <returns>The level, or null for a word that is not in the documentation.</returns>
     public static DynadotPrivacy? Privacy(string word)
     {
-        return PrivacyWords.Where(pair => string.Equals(pair.Value, word.Trim(), StringComparison.OrdinalIgnoreCase))
+        return PrivacyWords.Where(pair => string.Equals(pair.Value, word, StringComparison.Ordinal))
             .Select(pair => (DynadotPrivacy?)pair.Key)
             .FirstOrDefault();
     }
@@ -167,7 +189,7 @@ internal static class DynadotWords
     /// <returns>The type, or null for a type the plugin cannot represent.</returns>
     public static RegistrarDnsRecordType? RecordType(string word)
     {
-        return RecordWords.Where(pair => string.Equals(pair.Value, word.Trim(), StringComparison.OrdinalIgnoreCase))
+        return RecordWords.Where(pair => string.Equals(pair.Value, word, StringComparison.Ordinal))
             .Select(pair => (RegistrarDnsRecordType?)pair.Key)
             .FirstOrDefault();
     }

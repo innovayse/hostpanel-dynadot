@@ -17,15 +17,27 @@ public sealed class DynadotFailuresTests
         return DynadotFailures.Classify(new DynadotError(status, sentence), subject);
     }
 
-    /// <summary>The documented statuses map to their failures whatever the sentence is.</summary>
+    /// <summary>The two documented statuses map to their failures whatever the sentence is.</summary>
     [Fact]
     public void Classify_DocumentedStatuses_MapByStatus()
     {
         Assert.Equal(DynadotFailure.AccessDenied, Classify(HttpStatusCode.Unauthorized, null));
         Assert.Equal(DynadotFailure.InsufficientFunds, Classify(HttpStatusCode.PaymentRequired, "Insufficient funds."));
-        Assert.Equal(DynadotFailure.StateConflict, Classify(HttpStatusCode.Forbidden, "This domain cant renew yet."));
-        Assert.Equal(DynadotFailure.StateConflict, Classify(HttpStatusCode.Conflict, "The domain is disabled."));
-        Assert.Equal(DynadotFailure.InvalidRequest, Classify(HttpStatusCode.BadRequest, "Something is wrong."));
+    }
+
+    /// <summary>A 400, 403 or 409 with a sentence that is not documented is not a refusal.</summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="sentence">The sentence, or null.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "Something is wrong.")]
+    [InlineData(HttpStatusCode.BadRequest, null)]
+    [InlineData(HttpStatusCode.Forbidden, "This domain cant renew yet.")]
+    [InlineData(HttpStatusCode.Forbidden, null)]
+    [InlineData(HttpStatusCode.Conflict, "The domain is disabled.")]
+    [InlineData(HttpStatusCode.Conflict, null)]
+    public void Classify_UndocumentedSentence_IsNotARefusal(HttpStatusCode status, string? sentence)
+    {
+        Assert.Null(Classify(status, sentence));
     }
 
     /// <summary>A whole documented sentence gives a finer failure.</summary>
@@ -56,12 +68,8 @@ public sealed class DynadotFailuresTests
     [Fact]
     public void Classify_SentenceThatOnlyContainsADocumentedOne_IsNotTakenForIt()
     {
-        Assert.Equal(
-            DynadotFailure.StateConflict,
-            Classify(HttpStatusCode.Conflict, "Error: The domain is not available for you."));
-        Assert.Equal(
-            DynadotFailure.InvalidRequest,
-            Classify(HttpStatusCode.BadRequest, "the name server must be a registered server."));
+        Assert.Null(Classify(HttpStatusCode.Conflict, "Error: The domain is not available for you."));
+        Assert.Null(Classify(HttpStatusCode.BadRequest, "the name server must be a registered server."));
     }
 
     /// <summary>A 404 is an absence only for a documented sentence, and the one naming the domain is exact.</summary>
@@ -83,12 +91,24 @@ public sealed class DynadotFailuresTests
         Assert.Null(Classify(HttpStatusCode.NotFound, "Page not found"));
     }
 
-    /// <summary>A sentence that says an earlier order may still be running is never a refusal.</summary>
+    /// <summary>The sentence that says an order exists is its own failure, not a refusal of the work.</summary>
     [Fact]
-    public void Classify_EarlierOrderStillRunning_IsNotARefusal()
+    public void Classify_OrderExists_IsItsOwnFailure()
     {
-        Assert.Null(Classify(HttpStatusCode.Conflict, "Order exists already."));
-        Assert.Null(Classify(HttpStatusCode.BadRequest, "There is another command processing for example.com"));
+        Assert.Equal(DynadotFailure.OrderExists, Classify(HttpStatusCode.Conflict, "Order exists already."));
+        Assert.Null(Classify(HttpStatusCode.BadRequest, "Order exists already."));
+    }
+
+    /// <summary>The sentence that says another command is running is busy and is not a refusal.</summary>
+    [Fact]
+    public void IsBusy_AnotherCommandRunning_IsBusyAndNotClassified()
+    {
+        var busy = new DynadotError(HttpStatusCode.BadRequest, "There is another command processing for example.com");
+
+        Assert.True(DynadotFailures.IsBusy(busy));
+        Assert.Null(DynadotFailures.Classify(busy, "example.com"));
+        Assert.False(DynadotFailures.IsBusy(new DynadotError(HttpStatusCode.Conflict, busy.Description)));
+        Assert.False(DynadotFailures.IsBusy(new DynadotError(HttpStatusCode.BadRequest, "Something is wrong.")));
     }
 
     /// <summary>A status the documentation does not give for a refusal is not placed.</summary>
@@ -109,7 +129,7 @@ public sealed class DynadotFailuresTests
     {
         var kept = DynadotErrorReader.Read(
             HttpStatusCode.Conflict,
-            "{\"code\":409,\"message\":\"Conflict\",\"error\":{\"description\":\" The domain is not available \"}}");
+            "{\"code\":409,\"message\":\"Conflict\",\"error\":{\"description\":\"The domain is not available\"}}");
         var huge = DynadotErrorReader.Read(
             HttpStatusCode.Conflict,
             "{\"error\":{\"description\":\"" + new string('x', 400) + "\"}}");

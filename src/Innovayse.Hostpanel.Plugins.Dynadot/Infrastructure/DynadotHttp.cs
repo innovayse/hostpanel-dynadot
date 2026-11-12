@@ -104,10 +104,11 @@ internal sealed class DynadotHttp
         {
             throw Fault(call, DynadotUnavailableKind.TimedOut, null, requestId);
         }
-        catch (Exception)
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
-            // Whatever the host's pipeline throws (a refused address, a broken connection, a failed read) means no
-            // answer arrived; its own message can carry the address and is never passed on.
+            // A refused address, a broken connection or a failed read means no answer arrived. The message of the
+            // exception can carry the address, so it is not kept as an inner exception. Any other exception is a fault
+            // of the plugin or the host and is not hidden as a network problem.
             throw Fault(call, DynadotUnavailableKind.Unreachable, null, requestId);
         }
     }

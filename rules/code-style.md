@@ -55,8 +55,16 @@ Enforced by `.editorconfig` (`csharp_prefer_braces = true:error`, `IDE0011` as a
   string interpolation; never a credential, a token, a password or a registrar response body.
 - **A refusal is an outcome, an unknown result is an exception.** A refusal is decided from the HTTP
   status and the structured error code only, never from message text, which can echo the caller.
-  Rate limiting (429) and server errors (5xx) throw a typed exception that carries the status and
-  never the response body. No `catch (Exception)` that swallows.
+  An unknown error always throws: a status or code the vendor does not document is never mapped to a
+  generic refusal. Rate limiting (429) and server errors (5xx) throw a typed exception that carries
+  the status and never the response body. No `catch (Exception)` that swallows; catch the exact
+  exception types a transport raises.
+- **Exception: a vendor that gives only a sentence.** When the vendor's error has no code and the
+  sentence is the only discriminator (Dynadot), the sentence is matched against an explicit table of
+  whole sentences from the vendor's documentation, compared exactly (ordinal, no trimming, no
+  contains, no prefix except where the documentation itself ends a sentence with a variable name).
+  A sentence is never built from caller data except the one placeholder the documentation writes,
+  filled with the checked domain name. A sentence outside the table throws.
 - **Time comes from `TimeProvider`**, never `DateTime.UtcNow`, so tests control it.
 - **Randomness for anything secret** comes from `RandomNumberGenerator`.
 

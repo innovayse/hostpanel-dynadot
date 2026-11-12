@@ -29,4 +29,16 @@ internal enum DynadotUnavailableKind
     /// cannot act on, a word outside the documented ones, or a confirmation without the member that proves the work.
     /// </summary>
     Unexpected = 7,
+
+    /// <summary>
+    /// Dynadot is still carrying out an earlier command for the same name. Nothing was refused, and the call can be
+    /// repeated once that command ends.
+    /// </summary>
+    Busy = 8,
+
+    /// <summary>
+    /// The plugin did its part but a step that follows was refused, so the work is not complete: the domain is
+    /// registered and its renewal setting was not applied. Repeating the operation finds the domain and finishes it.
+    /// </summary>
+    Incomplete = 9,
 }

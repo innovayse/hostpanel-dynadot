@@ -67,18 +67,18 @@ internal sealed class DynadotTransferOperations
 
         if (held.Failure != DynadotFailure.NotFound)
         {
-            return DynadotOutcomes.Refused<RegistrarOrder>(held.Failure.Value, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.Refused<RegistrarOrder>(held.Failure.Value);
         }
 
         var orders = await ReadOrdersAsync(connection, domain, ct);
         if (orders.Failure is { } ordersFailure)
         {
-            return DynadotOutcomes.Refused<RegistrarOrder>(ordersFailure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.Refused<RegistrarOrder>(ordersFailure);
         }
 
-        if (orders.Value.Any(order => order.State == DynadotTransferState.Pending))
+        if (orders.Value.Any(order => order.IsUnderWay))
         {
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(Ordered(domain));
+            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(DynadotOutcomes.Queued(domain));
         }
 
         var transfer = new DynadotTransfer(
@@ -89,9 +89,10 @@ internal sealed class DynadotTransferOperations
         var reply = await _api.TransferInAsync(connection, transfer, ct);
         return reply.Failure switch
         {
-            null => ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(Ordered(domain)),
-            DynadotFailure.StateConflict => Refused(RegistrarRefusalReason.TransferNotAllowed),
-            { } failure => DynadotOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other),
+            null => ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(DynadotOutcomes.Queued(domain)),
+            DynadotFailure.OrderExists => ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(
+                DynadotOutcomes.Queued(domain)),
+            { } failure => DynadotOutcomes.Refused<RegistrarOrder>(failure),
         };
     }
 
@@ -116,7 +117,7 @@ internal sealed class DynadotTransferOperations
 
         if (loaded.Failure != DynadotFailure.NotFound)
         {
-            return DynadotOutcomes.Refused<RegistrarOrder>(loaded.Failure.Value, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.Refused<RegistrarOrder>(loaded.Failure.Value);
         }
 
         return await AnswerFromOrdersAsync(context, ct);
@@ -152,13 +153,13 @@ internal sealed class DynadotTransferOperations
 
         if (held.Failure != DynadotFailure.NotFound)
         {
-            return DynadotOutcomes.ActionFailure(held.Failure.Value, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ActionFailure(held.Failure.Value);
         }
 
         var orders = await ReadOrdersAsync(connection, domain, ct);
         if (orders.Failure is { } ordersFailure)
         {
-            return DynadotOutcomes.ActionFailure(ordersFailure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ActionFailure(ordersFailure);
         }
 
         if (orders.Value.Count == 0)
@@ -176,9 +177,7 @@ internal sealed class DynadotTransferOperations
         return reply.Failure switch
         {
             null => OperationResult<RegistrarRefusalReason>.Done(),
-            DynadotFailure.StateConflict => OperationResult<RegistrarRefusalReason>.Refused(
-                RegistrarRefusalReason.TransferNotAllowed),
-            { } failure => DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.Other),
+            { } failure => DynadotOutcomes.ActionFailure(failure),
         };
     }
 
@@ -195,7 +194,7 @@ internal sealed class DynadotTransferOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ActionFailure(failure);
         }
 
         if (loaded.Value.Locked == false)
@@ -205,7 +204,7 @@ internal sealed class DynadotTransferOperations
 
         var reply = await _api.SetLockAsync(loaded.Connection, loaded.Name, false, ct);
         return reply.Failure is { } refusal
-            ? DynadotOutcomes.ActionFailure(refusal, RegistrarRefusalReason.Other)
+            ? DynadotOutcomes.ActionFailure(refusal)
             : OperationResult<RegistrarRefusalReason>.Done();
     }
 
@@ -220,12 +219,12 @@ internal sealed class DynadotTransferOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ValueFailure<RegistrarEppCode>(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ValueFailure<RegistrarEppCode>(failure);
         }
 
         var reply = await _api.GetAuthCodeAsync(loaded.Connection, loaded.Name, ct);
         return reply.Failure is { } refusal
-            ? DynadotOutcomes.ValueFailure<RegistrarEppCode>(refusal, RegistrarRefusalReason.TransferNotAllowed)
+            ? DynadotOutcomes.ValueFailure<RegistrarEppCode>(refusal)
             : ValueResult<RegistrarEppCode, RegistrarRefusalReason>.Done(reply.Value);
     }
 
@@ -250,14 +249,14 @@ internal sealed class DynadotTransferOperations
         var orders = await ReadOrdersAsync(connection, domain, ct);
         if (orders.Failure is { } failure)
         {
-            return DynadotOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.Refused<RegistrarOrder>(failure);
         }
 
         // The orders of a domain include old ones, so the one that decides is the one still being worked on, then a
         // failed one; a transfer that finished without the domain showing yet is waited for like a pending one.
-        if (orders.Value.Any(order => order.State is DynadotTransferState.Pending or DynadotTransferState.Transferred))
+        if (orders.Value.Any(order => order.IsUnderWay))
         {
-            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(Ordered(domain));
+            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(DynadotOutcomes.Queued(domain));
         }
 
         return orders.Value.Count == 0
@@ -281,20 +280,12 @@ internal sealed class DynadotTransferOperations
             : reply;
     }
 
-    /// <summary>Builds the order of a transfer Dynadot accepted. Whether it is complete is asked later.</summary>
-    /// <param name="domain">The domain.</param>
-    /// <returns>The order, still polling, with the domain name as the reference.</returns>
-    private static RegistrarOrder Ordered(DynadotDomainName domain)
-    {
-        return new RegistrarOrder(domain.Name, null, true);
-    }
-
-    /// <summary>Builds the order of a domain the account holds.</summary>
+    /// <summary>Builds the order of a domain the account holds and that is active.</summary>
     /// <param name="info">What the account holds.</param>
-    /// <returns>The order; the domain name is the reference.</returns>
+    /// <returns>The order, no longer polling; the domain name is the reference.</returns>
     private static RegistrarOrder OrderOf(DynadotDomainInfo info)
     {
-        return new RegistrarOrder(info.Name.Name, info.ExpiresAt, info.Status != DynadotDomainStatus.Active);
+        return new RegistrarOrder(info.Name.Name, info.ExpiresAt, false);
     }
 
     /// <summary>Builds a refusal.</summary>

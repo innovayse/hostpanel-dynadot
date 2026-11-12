@@ -11,12 +11,38 @@ public sealed class DynadotWordsTests
     [Fact]
     public void DomainStatus_ReadsTheDocumentedWords()
     {
-        Assert.Equal(DynadotDomainStatus.Active, DynadotWords.DomainStatus(" Active "));
+        Assert.Equal(DynadotDomainStatus.Active, DynadotWords.DomainStatus("active"));
         Assert.Equal(DynadotDomainStatus.Failed, DynadotWords.DomainStatus("expired"));
-        Assert.Equal(DynadotDomainStatus.Failed, DynadotWords.DomainStatus("Moved (Pull)"));
+        Assert.Equal(DynadotDomainStatus.Failed, DynadotWords.DomainStatus("moved (pull)"));
         Assert.Equal(DynadotDomainStatus.Failed, DynadotWords.DomainStatus("transferaway (listing)"));
         Assert.Null(DynadotWords.DomainStatus("pending"));
         Assert.Null(DynadotWords.DomainStatus(string.Empty));
+    }
+
+    /// <summary>A vendor word is compared exactly: another case or surrounding white space is not the word.</summary>
+    [Fact]
+    public void Words_AreComparedExactly()
+    {
+        Assert.Null(DynadotWords.DomainStatus(" active "));
+        Assert.Null(DynadotWords.DomainStatus("Active"));
+        Assert.Null(DynadotWords.DomainStatus("Moved (Pull)"));
+        Assert.Null(DynadotWords.TransferState("created"));
+        Assert.Null(DynadotWords.TransferState(" Transferred"));
+        Assert.Null(DynadotWords.RenewOption("AUTO"));
+        Assert.Null(DynadotWords.Privacy("full "));
+        Assert.Null(DynadotWords.RecordType("MX"));
+        Assert.Null(DynadotWords.IsPremium("No"));
+        Assert.Null(DynadotWords.IsPremium(" yes"));
+    }
+
+    /// <summary>The premium words of a search answer are read from their table.</summary>
+    [Fact]
+    public void IsPremium_ReadsTheDocumentedWords()
+    {
+        Assert.False(DynadotWords.IsPremium("no"));
+        Assert.True(DynadotWords.IsPremium("yes"));
+        Assert.True(DynadotWords.IsPremium("unknown"));
+        Assert.Null(DynadotWords.IsPremium("maybe"));
     }
 
     /// <summary>The transfer words of the documentation map to a state and anything else is nothing.</summary>
@@ -24,7 +50,7 @@ public sealed class DynadotWordsTests
     public void TransferState_ReadsTheDocumentedWords()
     {
         Assert.Equal(DynadotTransferState.Transferred, DynadotWords.TransferState("Transferred"));
-        Assert.Equal(DynadotTransferState.Pending, DynadotWords.TransferState("created"));
+        Assert.Equal(DynadotTransferState.Pending, DynadotWords.TransferState("Created"));
         Assert.Equal(DynadotTransferState.Failed, DynadotWords.TransferState("Not Transfered"));
         Assert.Equal(DynadotTransferState.Failed, DynadotWords.TransferState("Cancelled"));
         Assert.Null(DynadotWords.TransferState("Almost"));
@@ -55,7 +81,7 @@ public sealed class DynadotWordsTests
     public void RecordWords_RoundTrip_AndRefuseServiceRecords()
     {
         Assert.Equal("aaaa", DynadotWords.Word(RegistrarDnsRecordType.Aaaa));
-        Assert.Equal(RegistrarDnsRecordType.Mx, DynadotWords.RecordType("MX"));
+        Assert.Equal(RegistrarDnsRecordType.Mx, DynadotWords.RecordType("mx"));
         Assert.Null(DynadotWords.RecordType("caa"));
         Assert.Throws<ArgumentOutOfRangeException>(() => DynadotWords.Word(RegistrarDnsRecordType.Srv));
         Assert.Throws<ArgumentOutOfRangeException>(() => DynadotWords.Word((DynadotRenewOption)99));

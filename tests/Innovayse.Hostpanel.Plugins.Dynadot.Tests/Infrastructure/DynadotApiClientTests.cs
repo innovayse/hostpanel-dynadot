@@ -130,6 +130,40 @@ public sealed class DynadotApiClientTests
             () => rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None));
     }
 
+    /// <summary>A 400, 403 or 409 in words the documentation does not give throws instead of being reported.</summary>
+    /// <param name="status">The HTTP status.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Conflict)]
+    public async Task RenewAsync_UnknownRefusalSentence_Throws(HttpStatusCode status)
+    {
+        var rig = ClientRig.Answering(
+            status,
+            "{\"code\":" + (int)status + ",\"message\":\"No\",\"error\":{\"description\":\"Something is wrong.\"}}");
+
+        var thrown = await Assert.ThrowsAsync<DynadotApiException>(
+            () => rig.Client.RenewAsync(rig.Connection, rig.Domain, 1, 2027, CancellationToken.None));
+
+        Assert.Equal(DynadotUnavailableKind.Unexpected, thrown.Kind);
+    }
+
+    /// <summary>The sentence that says another command is running throws the busy kind, which can be retried.</summary>
+    [Fact]
+    public async Task RenewAsync_AnotherCommandRunning_ThrowsBusy()
+    {
+        var rig = ClientRig.Answering(
+            HttpStatusCode.BadRequest,
+            "{\"code\":400,\"message\":\"Bad Request\",\"error\":{\"description\":\""
+            + "There is another command processing for example.com\"}}");
+
+        var thrown = await Assert.ThrowsAsync<DynadotApiException>(
+            () => rig.Client.RenewAsync(rig.Connection, rig.Domain, 1, 2027, CancellationToken.None));
+
+        Assert.Equal(DynadotUnavailableKind.Busy, thrown.Kind);
+        Assert.DoesNotContain("example.com", thrown.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A search answer is read, and a premium name is not available to this plugin.</summary>
     /// <param name="available">The member as the answer writes it.</param>
     /// <param name="premium">The premium word.</param>

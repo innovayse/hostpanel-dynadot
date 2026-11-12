@@ -45,7 +45,7 @@ internal sealed class DynadotSettingsOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.NameserverInvalid);
+            return DynadotOutcomes.ActionFailure(failure);
         }
 
         if (DynadotHostName.SameServers(loaded.Value.Nameservers, wanted))
@@ -54,7 +54,7 @@ internal sealed class DynadotSettingsOperations
         }
 
         var reply = await _api.SetNameserversAsync(loaded.Connection, loaded.Name, wanted, ct);
-        return Answer(reply, RegistrarRefusalReason.NameserverInvalid);
+        return Answer(reply);
     }
 
     /// <summary>Switches the automatic renewal of a domain.</summary>
@@ -71,7 +71,7 @@ internal sealed class DynadotSettingsOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ActionFailure(failure);
         }
 
         var wanted = context.Enabled ? DynadotRenewOption.Auto : DynadotRenewOption.DoNot;
@@ -81,7 +81,7 @@ internal sealed class DynadotSettingsOperations
         }
 
         var reply = await _api.SetRenewOptionAsync(loaded.Connection, loaded.Name, wanted, ct);
-        return Answer(reply, RegistrarRefusalReason.Other);
+        return Answer(reply);
     }
 
     /// <summary>Switches the WHOIS privacy of a domain on (full) or off.</summary>
@@ -98,7 +98,7 @@ internal sealed class DynadotSettingsOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ActionFailure(failure);
         }
 
         var wanted = context.Enabled ? DynadotPrivacy.Full : DynadotPrivacy.Off;
@@ -108,7 +108,7 @@ internal sealed class DynadotSettingsOperations
         }
 
         var reply = await _api.SetPrivacyAsync(loaded.Connection, loaded.Name, wanted, ct);
-        return Answer(reply, RegistrarRefusalReason.Other);
+        return Answer(reply);
     }
 
     /// <summary>Switches the registrar lock of a domain.</summary>
@@ -124,7 +124,7 @@ internal sealed class DynadotSettingsOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ActionFailure(failure);
         }
 
         if (loaded.Value.Locked == context.Enabled)
@@ -133,7 +133,7 @@ internal sealed class DynadotSettingsOperations
         }
 
         var reply = await _api.SetLockAsync(loaded.Connection, loaded.Name, context.Enabled, ct);
-        return Answer(reply, RegistrarRefusalReason.Other);
+        return Answer(reply);
     }
 
     /// <summary>Reads the registrant contact of a domain.</summary>
@@ -147,7 +147,7 @@ internal sealed class DynadotSettingsOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ValueFailure<RegistrarContact>(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ValueFailure<RegistrarContact>(failure);
         }
 
         var registrantId = loaded.Value.RegistrantContactId ?? 0;
@@ -161,7 +161,7 @@ internal sealed class DynadotSettingsOperations
             new DynadotContactId(registrantId),
             ct);
         return reply.Failure is { } refusal
-            ? DynadotOutcomes.ValueFailure<RegistrarContact>(refusal, RegistrarRefusalReason.Other)
+            ? DynadotOutcomes.ValueFailure<RegistrarContact>(refusal)
             : ValueResult<RegistrarContact, RegistrarRefusalReason>.Done(reply.Value);
     }
 
@@ -187,7 +187,7 @@ internal sealed class DynadotSettingsOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.ContactInvalid);
+            return DynadotOutcomes.ActionFailure(failure);
         }
 
         var wanted = DynadotContacts.Normalize(context.Contact);
@@ -203,23 +203,20 @@ internal sealed class DynadotSettingsOperations
         var created = await _api.CreateContactAsync(loaded.Connection, wanted, ct);
         if (created.Failure is { } createFailure)
         {
-            return DynadotOutcomes.ActionFailure(createFailure, RegistrarRefusalReason.ContactInvalid);
+            return DynadotOutcomes.ActionFailure(createFailure);
         }
 
         var reply = await _api.SetContactsAsync(loaded.Connection, loaded.Name, created.Value, ct);
-        return Answer(reply, RegistrarRefusalReason.ContactInvalid);
+        return Answer(reply);
     }
 
     /// <summary>Answers a change from the reply of Dynadot.</summary>
     /// <param name="reply">The reply.</param>
-    /// <param name="whenInvalid">What a rejected request means for the operation.</param>
     /// <returns><c>Succeeded</c> or the refusal.</returns>
-    private static OperationResult<RegistrarRefusalReason> Answer(
-        DynadotReply reply,
-        RegistrarRefusalReason whenInvalid)
+    private static OperationResult<RegistrarRefusalReason> Answer(DynadotReply reply)
     {
         return reply.Failure is { } failure
-            ? DynadotOutcomes.ActionFailure(failure, whenInvalid)
+            ? DynadotOutcomes.ActionFailure(failure)
             : OperationResult<RegistrarRefusalReason>.Done();
     }
 }

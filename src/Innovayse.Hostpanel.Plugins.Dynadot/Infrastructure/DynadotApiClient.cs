@@ -325,7 +325,7 @@ internal sealed class DynadotApiClient : IDynadotApi
             HttpMethod.Delete,
             DynadotPaths.DomainResource(domain.Name, DynadotResources.Records),
             domain.Name,
-            false,
+            true,
             DynadotJson.Write(DynadotRecordMapper.ToBody(record, null)));
         return ChangeAsync(connection, call, ct);
     }
@@ -369,13 +369,9 @@ internal sealed class DynadotApiClient : IDynadotApi
         }
 
         // A premium name is sold at a price the plugin does not ask for (register_premium is never sent).
-        var premium = wire.Premium?.Trim().ToLowerInvariant();
-        return premium switch
-        {
-            "no" => new RegistrarAvailability(available.Value),
-            "yes" or "unknown" => new RegistrarAvailability(false),
-            _ => throw DynadotAnswers.Unexpected(call, reply),
-        };
+        return wire.Premium is { } word && DynadotWords.IsPremium(word) is { } premium
+            ? new RegistrarAvailability(available.Value && !premium)
+            : throw DynadotAnswers.Unexpected(call, reply);
     }
 
     /// <summary>Reads the expiry of the answer to a registration or a renewal.</summary>
@@ -462,6 +458,11 @@ internal sealed class DynadotApiClient : IDynadotApi
     private DynadotFailure FailureOf(DynadotCall call, DynadotHttpReply reply)
     {
         var error = DynadotErrorReader.Read(reply.Status, reply.Body);
+        if (DynadotFailures.IsBusy(error))
+        {
+            throw DynadotAnswers.Busy(call, reply);
+        }
+
         var failure = DynadotFailures.Classify(error, call.Subject)
             ?? throw DynadotAnswers.Unexpected(call, reply);
         _logger.LogInformation(

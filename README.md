@@ -76,7 +76,7 @@ adds the new record first and then removes the old one, so an interruption never
 the main list and any other record in the sub list.
 
 The time to live belongs to the whole zone at Dynadot, so it is never written, a record is read with the time to live of
-the zone, and a change of the time to live alone is `AlreadyApplied`. The zone is Dynadot's only when the domain's
+the zone, and a change of the time to live alone is refused as `DnsRecordInvalid`, because nothing can be written for it. The zone is Dynadot's only when the domain's
 `glue_type` is `dns`; for a domain that uses other nameservers no records are listed and a change is refused, so the
 plugin never moves a domain to Dynadot's servers as a side effect. Supported types are A, AAAA, CNAME, MX, TXT and NS
 (NS not at the apex, where Dynadot does not accept it). A service record needs a weight and a port in one value that the
@@ -85,21 +85,35 @@ and stealth forwarding) are left out when the zone is read.
 
 ### Refusals and the answers that throw
 
-A refusal is decided from the HTTP status of the documented set (400, 401, 402, 403, 404, 409) and, where the status
-alone is not enough, from a whole sentence the documentation gives for the call, compared exactly (the sentences that name
-the domain are built with the domain that was sent). 401 is `AccessDenied`, 402 is `InsufficientFunds`, a 409 or 403 is the
-generic reason unless the sentence says the name is not available or is a premium name (`DomainUnavailable`) or the account
-may not order (`AccessDenied`), and a 400 is the reason of the operation unless the sentence is one of the documented
-contact or nameserver sentences. A 404 is an absence only for a documented sentence, and the sentence that says the key has
-no account is `AccessDenied`. Everything else throws: a status the documentation gives for no refusal, a 404 with a
-sentence it does not give, a body that is not JSON of the documented shape, a body whose `code` differs from the HTTP
-status, a word outside the documented ones, and a confirmation without the member that proves the work. Two sentences say an
-earlier order of the same work may still be running (`Order exists already.` and the `There is another command
-processing` sentence); they throw too, so the host retries later instead of being told the work was refused.
+A refusal comes only from a documented status or a documented sentence. 401 is `AccessDenied` and 402 is
+`InsufficientFunds`, whatever the sentence. Dynadot's error has no code of its own, only a sentence, so for the other
+statuses the sentence is the discriminator and is compared whole and exactly (never built from what the caller sent; the
+one placeholder the documentation writes is filled with the checked domain name) with a table of the documented ones: a
+409 sentence that says the name is not available or is a premium name is `DomainUnavailable`, the 409 sentence
+`Order exists already.` is an order already placed (see below), a 403 sentence that says the account may not order is
+`AccessDenied`, a 400 sentence that names a contact field is `ContactInvalid` and one that names a nameserver is
+`NameserverInvalid`, a 404 sentence that says the account does not hold what was asked for is an absence, and the one
+that says the key has no account is `AccessDenied`. This exception to deciding from the status and code alone is written
+in [rules/code-style.md](rules/code-style.md). Everything else throws: any other 400, 403 or 409, a 404 with a sentence
+the documentation does not give, a status the documentation gives for no refusal, a body that is not JSON of the
+documented shape, a body whose `code` differs from the HTTP status, a word outside the documented ones, and a
+confirmation without the member that proves the work. The sentence that starts `There is another command processing for` throws
+the kind `Busy`, so the host retries later instead of being told the work was refused.
+
+The first registration depends on one sentence, because Dynadot gives no code for it: `GET /domains/{domain}` answers a
+domain the account does not hold with a 404 and `Can not find the domain in the account.`, and only that exact sentence
+means the domain is free to register. Any other 404 sentence throws, so a changed sentence stops the registration with a
+retryable error instead of looping or ordering twice. A registration or a transfer that meets `Order exists already.`
+(an earlier try was queued or its answer was lost) is answered `AlreadyApplied` with an order that keeps polling, as a
+transfer does when it finds its earlier order. A domain bought whose renewal setting is then refused throws the kind
+`Incomplete`; the host repeats the registration, which finds the domain and writes the setting again.
+
+Vendor words (a status, a renewal or privacy word, a record type, a premium word) are read from explicit tables and
+compared exactly: same case, no trimming. A word outside a table is an unexpected answer and throws.
 
 Rate limiting (429), a server error (5xx), a missed deadline, a transport failure (including one while the body is read),
 an answer from another host, port or scheme, and an answer longer than 4 MiB throw `DynadotApiException`, whose `Kind`
-says which (`RateLimited`, `ServerError`, `Unreachable`, `TimedOut`, `TooLarge`, `RedirectedAway`, `Unexpected`). The
+says which (`RateLimited`, `ServerError`, `Unreachable`, `TimedOut`, `TooLarge`, `RedirectedAway`, `Unexpected`, `Busy`, `Incomplete`). The
 message is a fixed phrase with the operation, the kind, the status and the request id, never a body or an address. The
 deadline runs on the plugin's `TimeProvider`.
 
@@ -108,7 +122,7 @@ deadline runs on the plugin's `TimeProvider`.
 Every request carries `Authorization: Bearer {key}`, `Accept: application/json` and an `X-Request-ID` that is a UUID. The
 calls the documentation marks as needing a signature also carry `X-Signature`: the base64 text of the HMAC-SHA256, keyed
 with the API secret, of the key, the path with its query, the request id and the body, each on a line of its own. Calls the
-documentation marks as not needing one (the search, the transfer status and the removal of records) are sent without it.
+documentation marks as not needing one (the search and the transfer status) are sent without it; the removal of records is signed over its body like every change.
 The secret only signs and is never sent; neither it nor the key is ever in an address, a log line, an exception or a
 printed record.
 
@@ -166,7 +180,7 @@ them in the sandbox before the first release:
 - A transfer in is accepted with 200 or 202, and an order id is not returned, so the order is found by the transfer status.
 - `GET /domains/{domain}` answers a domain the account does not hold with a 404 and the sentence `Can not find the domain
   in the account.`, which every first registration depends on.
-- Removing records with a body on `DELETE` is accepted.
+- Removing records with a signed body on `DELETE` is accepted.
 - A zone is Dynadot's when `glue_type` is `dns`, and `domain_info` lists the records of the zone in `glue_info` as the
   records call does.
 - The host maps `api_username` to the account name, `api_key` to the API key and `test_mode` to the test mode.

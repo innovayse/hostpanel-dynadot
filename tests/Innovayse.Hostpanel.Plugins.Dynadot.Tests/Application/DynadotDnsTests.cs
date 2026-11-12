@@ -129,9 +129,9 @@ public sealed class DynadotDnsTests
         Assert.Equal(("www", "a", "192.0.2.2", (string?)null), Assert.Single(domain.SubRecords));
     }
 
-    /// <summary>A record in neither state is not found; a change of the time to live alone changes nothing.</summary>
+    /// <summary>A record in neither state is not found; a change of the time to live alone is refused.</summary>
     [Fact]
-    public async Task UpdateDnsRecordAsync_MissingRecordOrOnlyTtl_IsNotFoundOrAlreadyApplied()
+    public async Task UpdateDnsRecordAsync_MissingRecordOrOnlyTtl_IsNotFoundOrRefused()
     {
         var harness = new DynadotHarness();
         harness.Hold(Name, held => held.SubRecords = [("www", "a", "192.0.2.1", null)]);
@@ -152,11 +152,12 @@ public sealed class DynadotDnsTests
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotFound, missing.Outcome);
-        Assert.Equal(PanelOperationOutcome.AlreadyApplied, ttlOnly.Outcome);
+        Assert.Equal(PanelOperationOutcome.Refused, ttlOnly.Outcome);
+        Assert.Equal(RegistrarRefusalReason.DnsRecordInvalid, ttlOnly.Reason);
         Assert.DoesNotContain(harness.Server.Requests, request => request.Method != HttpMethod.Get);
     }
 
-    /// <summary>A record is removed once, without a signature as documented, and a repeat is already applied.</summary>
+    /// <summary>A record is removed once with a signature, as every change is; a repeat is done.</summary>
     [Fact]
     public async Task DeleteDnsRecordAsync_RemovesOnce()
     {
@@ -172,6 +173,7 @@ public sealed class DynadotDnsTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, second.Outcome);
         Assert.Empty(domain.SubRecords);
         var sent = harness.Server.Requests.Single(request => request.Method == HttpMethod.Delete);
-        Assert.Empty(sent.Signature);
+        Assert.NotEmpty(sent.Signature);
+        Assert.Equal(0, harness.Server.BadSignatures);
     }
 }

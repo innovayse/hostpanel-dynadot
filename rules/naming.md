@@ -28,8 +28,9 @@
 
 ## JSON
 
-Dynadot's wire names are camelCase, so a `*Wire` record names its members in PascalCase and the one
-serializer setup in `DynadotJson` turns them into the vendor's names; no member needs an attribute.
+Dynadot's wire names are snake_case (`expiration_date`, `record_value1`), so a `*Wire` record names its members in
+PascalCase and the one serializer setup in `DynadotJson` turns them into the vendor's names; no member needs an
+attribute.
 
 ## Values are never renamed
 

@@ -19,7 +19,7 @@ internal static class DynadotErrorReader
     /// <returns>The status and the sentence when the body has one of a sensible size.</returns>
     public static DynadotError Read(HttpStatusCode status, string body)
     {
-        var description = DynadotJson.TryRead<DynadotStatusWire>(body)?.Error?.Description?.Trim();
+        var description = DynadotJson.TryRead<DynadotStatusWire>(body)?.Error?.Description;
         var usable = description is { Length: >= DynadotLimits.MinLength and <= MaxDescriptionLength };
         return new DynadotError(status, usable ? description : null);
     }

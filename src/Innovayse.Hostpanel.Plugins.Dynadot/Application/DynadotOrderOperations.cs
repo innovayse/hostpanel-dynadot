@@ -49,7 +49,7 @@ internal sealed class DynadotOrderOperations
 
         var reply = await _api.CheckAvailabilityAsync(connection, domain, ct);
         return reply.Failure is { } failure
-            ? DynadotOutcomes.Refused<RegistrarAvailability>(failure, RegistrarRefusalReason.Other)
+            ? DynadotOutcomes.Refused<RegistrarAvailability>(failure)
             : ValueResult<RegistrarAvailability, RegistrarRefusalReason>.Done(reply.Value);
     }
 
@@ -57,12 +57,12 @@ internal sealed class DynadotOrderOperations
     /// <param name="context">The account, the name, the period, the options and the contact.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The order, <c>AlreadyApplied</c> for a domain the account holds, or a refusal; a name Dynadot says is not
-    /// available, and a premium name, are refused as unavailable.
+    /// The order, <c>AlreadyApplied</c> for a domain the account holds or an order Dynadot already has for it, or a
+    /// refusal; a name Dynadot says is not available, and a premium name, are refused as unavailable.
     /// </returns>
     /// <exception cref="DynadotApiException">
-    /// The domain is bought but the renewal setting that follows it was refused, so the work is not complete; the host
-    /// repeats the registration, which finds the domain and sets the renewal again.
+    /// The domain is bought but the renewal setting that follows it was refused (<c>Incomplete</c>), so the work is
+    /// not complete; the host repeats the registration, which finds the domain and sets the renewal again.
     /// </exception>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> RegisterAsync(
         RegistrarRegisterContext context,
@@ -102,7 +102,7 @@ internal sealed class DynadotOrderOperations
 
         if (held.Failure != DynadotFailure.NotFound)
         {
-            return DynadotOutcomes.Refused<RegistrarOrder>(held.Failure.Value, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.Refused<RegistrarOrder>(held.Failure.Value);
         }
 
         var purchase = new DynadotPurchase(
@@ -112,9 +112,15 @@ internal sealed class DynadotOrderOperations
             nameservers,
             DynadotContacts.Normalize(context.Contact));
         var reply = await _api.RegisterAsync(connection, purchase, ct);
+        if (reply.Failure == DynadotFailure.OrderExists)
+        {
+            // An earlier try of this registration was queued or its answer was lost: its order is the one to wait for.
+            return ValueResult<RegistrarOrder, RegistrarRefusalReason>.AlreadyDone(DynadotOutcomes.Queued(domain));
+        }
+
         if (reply.Failure is { } failure)
         {
-            return DynadotOutcomes.Refused<RegistrarOrder>(failure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.Refused<RegistrarOrder>(failure);
         }
 
         await ApplyRenewOptionAsync(connection, domain, wanted, null, ct);
@@ -143,7 +149,7 @@ internal sealed class DynadotOrderOperations
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         if (loaded.Failure is { } loadFailure)
         {
-            return DynadotOutcomes.ValueFailure<RegistrarOrder>(loadFailure, RegistrarRefusalReason.Other);
+            return DynadotOutcomes.ValueFailure<RegistrarOrder>(loadFailure);
         }
 
         var expires = loaded.Value.ExpiresAt
@@ -160,7 +166,7 @@ internal sealed class DynadotOrderOperations
 
         var reply = await _api.RenewAsync(loaded.Connection, loaded.Name, context.Years, expires.UtcDateTime.Year, ct);
         return reply.Failure is { } failure
-            ? DynadotOutcomes.ValueFailure<RegistrarOrder>(failure, RegistrarRefusalReason.Other)
+            ? DynadotOutcomes.ValueFailure<RegistrarOrder>(failure)
             : ValueResult<RegistrarOrder, RegistrarRefusalReason>.Done(
                 new RegistrarOrder(loaded.Name.Name, reply.Value.ExpiresAt, false));
     }
@@ -212,7 +218,7 @@ internal sealed class DynadotOrderOperations
         {
             throw new DynadotApiException(
                 DynadotOperations.SetRenewOption,
-                DynadotUnavailableKind.Unexpected,
+                DynadotUnavailableKind.Incomplete,
                 null,
                 DynadotApiException.NoRequest);
         }

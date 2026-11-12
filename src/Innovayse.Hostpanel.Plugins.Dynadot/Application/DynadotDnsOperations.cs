@@ -40,7 +40,7 @@ internal sealed class DynadotDnsOperations
     {
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
         return loaded.Failure is { } failure
-            ? DynadotOutcomes.ValueFailure<IReadOnlyList<RegistrarDnsRecord>>(failure, RegistrarRefusalReason.Other)
+            ? DynadotOutcomes.ValueFailure<IReadOnlyList<RegistrarDnsRecord>>(failure)
             : ValueResult<IReadOnlyList<RegistrarDnsRecord>, RegistrarRefusalReason>.Done(loaded.Value.Records);
     }
 
@@ -74,11 +74,14 @@ internal sealed class DynadotDnsOperations
     /// <summary>
     /// Changes a record, unless the zone already shows the change. The new record is added first, so a failure between
     /// the two calls never loses the record, and a repeat finds the new one and only removes the old one. The time to
-    /// live belongs to the whole zone, so a change of the time to live alone is not a change of the record.
+    /// live belongs to the whole zone and is never written, so a change of the time to live alone is refused.
     /// </summary>
     /// <param name="context">The account, the domain, the record as it is now and the content it should have.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>Succeeded</c>, <c>AlreadyApplied</c>, <c>NotFound</c> or a refusal.</returns>
+    /// <returns>
+    /// <c>Succeeded</c>, <c>AlreadyApplied</c> when nothing differs, <c>NotFound</c> or a refusal, among them a change
+    /// of the time to live alone.
+    /// </returns>
     public async Task<OperationResult<RegistrarRefusalReason>> UpdateDnsRecordAsync(
         RegistrarDnsRecordUpdateContext context,
         CancellationToken ct)
@@ -106,7 +109,10 @@ internal sealed class DynadotDnsOperations
 
         if (DynadotDnsRecords.Same(context.Current, context.Updated))
         {
-            return OperationResult<RegistrarRefusalReason>.AlreadyDone();
+            // The time to live belongs to the whole zone and is never written, so a different one cannot be applied.
+            return context.Current.Ttl == context.Updated.Ttl
+                ? OperationResult<RegistrarRefusalReason>.AlreadyDone()
+                : OperationResult<RegistrarRefusalReason>.Refused(RegistrarRefusalReason.DnsRecordInvalid);
         }
 
         if (!hasUpdated)
@@ -163,7 +169,7 @@ internal sealed class DynadotDnsOperations
         var loaded = await _loader.LoadDomainAsync(connection, domain, ct);
         if (loaded.Failure is { } failure)
         {
-            return DynadotZone.Ended(DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.DnsRecordInvalid));
+            return DynadotZone.Ended(DynadotOutcomes.ActionFailure(failure));
         }
 
         return loaded.Value.ZoneHosted
@@ -178,7 +184,7 @@ internal sealed class DynadotDnsOperations
     private static OperationResult<RegistrarRefusalReason> Answer(DynadotReply reply)
     {
         return reply.Failure is { } failure
-            ? DynadotOutcomes.ActionFailure(failure, RegistrarRefusalReason.DnsRecordInvalid)
+            ? DynadotOutcomes.ActionFailure(failure)
             : OperationResult<RegistrarRefusalReason>.Done();
     }
 }

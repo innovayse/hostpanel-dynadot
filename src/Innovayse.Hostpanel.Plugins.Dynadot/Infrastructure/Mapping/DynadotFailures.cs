@@ -4,11 +4,13 @@ using Innovayse.Hostpanel.Plugins.Dynadot.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Mapping;
 
 /// <summary>
-/// The one place that turns a refused call into a <see cref="DynadotFailure"/>. Only the statuses the documentation
-/// gives for a refusal (400, 401, 402, 403, 404 and 409) are classified, and where the status alone is not enough the
-/// answer is compared, whole and exactly, with a sentence the documentation gives. A refusal in any other status, a
-/// 404 with a sentence that is not documented, and the two sentences that say an earlier order of the same work is
-/// still being carried out, are not refusals the plugin can act on and are left unclassified, so the caller throws.
+/// The one place that turns a refused call into a <see cref="DynadotFailure"/>. A refusal comes only from a documented
+/// status (401 is access denied, 402 is insufficient funds) or from a documented sentence. Dynadot's error carries no
+/// code of its own, only a sentence, so the sentence is the discriminator: it is compared whole and exactly with a
+/// table of the sentences the documentation gives, and is never built from what the caller sent (the one placeholder
+/// the documentation writes is filled with the checked domain name). Every other answer is left unclassified so the
+/// caller throws: a 400, 403 or 409 whose sentence is not in a table, a 404 with a sentence that is not documented,
+/// and any other status.
 /// </summary>
 internal static class DynadotFailures
 {
@@ -80,30 +82,31 @@ internal static class DynadotFailures
     /// <param name="subject">The checked domain name the call is about, or null.</param>
     /// <returns>
     /// The failure, or null when the answer is not one the plugin can act on: a status the API does not document for a
-    /// refusal, a 404 whose sentence is not documented, or a sentence that says an earlier order is still running.
+    /// refusal, or a sentence that is not in a table of the documented ones.
     /// </returns>
     public static DynadotFailure? Classify(DynadotError error, string? subject)
     {
         var sentence = error.Description;
-        if (sentence is not null && IsBusy(sentence))
-        {
-            return null;
-        }
-
         return error.Status switch
         {
             HttpStatusCode.Unauthorized => DynadotFailure.AccessDenied,
             HttpStatusCode.PaymentRequired => DynadotFailure.InsufficientFunds,
-            HttpStatusCode.Forbidden => Matches(AccountForbidden, sentence, null)
-                ? DynadotFailure.AccessDenied
-                : DynadotFailure.StateConflict,
+            HttpStatusCode.Forbidden => Matches(AccountForbidden, sentence, null) ? DynadotFailure.AccessDenied : null,
             HttpStatusCode.NotFound => ClassifyAbsence(sentence, subject),
-            HttpStatusCode.Conflict => Matches(NotRegistrable, sentence, null)
-                ? DynadotFailure.DomainUnavailable
-                : DynadotFailure.StateConflict,
+            HttpStatusCode.Conflict => ClassifyConflict(sentence),
             HttpStatusCode.BadRequest => ClassifyRejection(sentence),
             _ => null,
         };
+    }
+
+    /// <summary>Tells whether an answer says another command for the same name is still being carried out.</summary>
+    /// <param name="error">The parts of the answer the plugin may act on.</param>
+    /// <returns>True for a 400 whose sentence starts with the documented busy words.</returns>
+    public static bool IsBusy(DynadotError error)
+    {
+        return error.Status == HttpStatusCode.BadRequest
+            && error.Description is { } sentence
+            && sentence.StartsWith(BusyPrefix, StringComparison.Ordinal);
     }
 
     /// <summary>Decides what a 404 means.</summary>
@@ -123,27 +126,33 @@ internal static class DynadotFailures
         return Matches(AbsentWithDomain, sentence, subject) ? DynadotFailure.NotFound : null;
     }
 
+    /// <summary>Decides what a 409 means.</summary>
+    /// <param name="sentence">The sentence, or null.</param>
+    /// <returns>
+    /// Order exists for the sentence that says so, domain unavailable for a documented sentence that says the name
+    /// cannot be registered, and null for any other sentence.
+    /// </returns>
+    private static DynadotFailure? ClassifyConflict(string? sentence)
+    {
+        if (sentence == OrderExists)
+        {
+            return DynadotFailure.OrderExists;
+        }
+
+        return Matches(NotRegistrable, sentence, null) ? DynadotFailure.DomainUnavailable : null;
+    }
+
     /// <summary>Decides what a 400 means.</summary>
     /// <param name="sentence">The sentence, or null.</param>
-    /// <returns>A contact or nameserver failure for a documented sentence, otherwise an invalid request.</returns>
-    private static DynadotFailure ClassifyRejection(string? sentence)
+    /// <returns>A contact or nameserver failure for a documented sentence, otherwise null.</returns>
+    private static DynadotFailure? ClassifyRejection(string? sentence)
     {
         if (Matches(ContactRejected, sentence, null))
         {
             return DynadotFailure.ContactInvalid;
         }
 
-        return Matches(NameserverRejected, sentence, null)
-            ? DynadotFailure.NameserverInvalid
-            : DynadotFailure.InvalidRequest;
-    }
-
-    /// <summary>Tells whether a sentence says that an earlier order of the same work may still be running.</summary>
-    /// <param name="sentence">The sentence.</param>
-    /// <returns>True for the order exists sentence and for the sentence that starts with the busy words.</returns>
-    private static bool IsBusy(string sentence)
-    {
-        return sentence == OrderExists || sentence.StartsWith(BusyPrefix, StringComparison.Ordinal);
+        return Matches(NameserverRejected, sentence, null) ? DynadotFailure.NameserverInvalid : null;
     }
 
     /// <summary>Tells whether a sentence is one of the documented ones, whole and exactly.</summary>

@@ -68,6 +68,22 @@ public sealed class DynadotTransferTests
         Assert.Single(harness.Server.TransferStatuses(Name));
     }
 
+    /// <summary>A transfer that finished without the domain showing yet is found, not ordered again.</summary>
+    [Fact]
+    public async Task TransferAsync_FinishedOrderBeforeTheDomainShows_IsFoundNotOrderedAgain()
+    {
+        var harness = new DynadotHarness();
+        await harness.Plugin.TransferAsync(Context(harness), CancellationToken.None);
+        harness.Server.FinishTransferWithoutDomain(Name);
+
+        var repeat = await harness.Plugin.TransferAsync(Context(harness), CancellationToken.None);
+        var check = await harness.Plugin.CheckDomainActiveAsync(harness.ContextOf(Name), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, repeat.Outcome);
+        Assert.True(check.Value?.RequiresPolling);
+        Assert.Single(harness.Server.Requests, request => request.PathEndsWith("/transfer_in"));
+    }
+
     /// <summary>A domain the account holds is the finished transfer; a failed earlier order allows a new one.</summary>
     [Fact]
     public async Task TransferAsync_HeldDomainOrFailedEarlierOrder_AnswersAccordingly()

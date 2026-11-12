@@ -52,27 +52,7 @@ jobs:
         run: dotnet test "$SOLUTION" -c Release --no-build --logger "trx;LogFileName=results.trx"
 
       - name: Check the package folder
-        run: |
-          set -eu
-          out="$PROJECT_DIR/bin/Release/net8.0"
-          mkdir -p dist/dynadot
-          cp "$out/Innovayse.Hostpanel.Plugins.Dynadot.dll" dist/dynadot/
-          cp "$PROJECT_DIR/plugin.json" dist/dynadot/
-          cp CHANGELOG.md dist/dynadot/
-          mkdir -p dist/dynadot/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/dynadot/assets/
-          mkdir -p dist/dynadot/screenshots
-          cp screenshots/*.webp dist/dynadot/screenshots/
-          count=$(find dist/dynadot -type f | wc -l)
-          if [ "$count" -ne "$((4 + $(ls screenshots/*.webp | wc -l)))" ]; then
-            echo "Expected the assembly, the manifest, the changelog, the icon and the screenshots only, found $count files."
-            exit 1
-          fi
-          if [ -e "$out/Hostpanel.Sdk.dll" ]; then
-            echo "Hostpanel.Sdk.dll must not be in the plugin output: the host provides it."
-            exit 1
-          fi
-          ls -l dist/dynadot
+        run: sh scripts/package.sh "dist/dynadot"
 
       - name: Upload the unsigned package folder
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -45,10 +45,25 @@ internal static class DynadotAnswers
     /// <returns>The exception to throw.</returns>
     public static DynadotApiException Unexpected(DynadotCall call, DynadotHttpReply reply)
     {
-        return new DynadotApiException(
-            call.Operation,
-            DynadotUnavailableKind.Unexpected,
-            (int)reply.Status,
-            reply.RequestId);
+        return Fault(call, reply, DynadotUnavailableKind.Unexpected);
+    }
+
+    /// <summary>Builds the exception for an answer that says an earlier command is still being carried out.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="reply">The answer.</param>
+    /// <returns>The exception to throw; the call can be repeated later.</returns>
+    public static DynadotApiException Busy(DynadotCall call, DynadotHttpReply reply)
+    {
+        return Fault(call, reply, DynadotUnavailableKind.Busy);
+    }
+
+    /// <summary>Builds the exception of an answer the plugin cannot turn into a result.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="reply">The answer.</param>
+    /// <param name="kind">Why the answer is not usable.</param>
+    /// <returns>The exception to throw.</returns>
+    private static DynadotApiException Fault(DynadotCall call, DynadotHttpReply reply, DynadotUnavailableKind kind)
+    {
+        return new DynadotApiException(call.Operation, kind, (int)reply.Status, reply.RequestId);
     }
 }

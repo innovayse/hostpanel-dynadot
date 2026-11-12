@@ -6,10 +6,11 @@ namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure;
 /// <summary>
 /// The one JSON setup of the plugin, made of options the framework ships and no converter. Dynadot's names are
 /// lower case words joined by underscores and the wire records name their members in PascalCase, so the snake case
-/// policy maps one to the other. Names are matched case sensitively and a number must be a JSON number, never a
-/// string, so an answer that is not in the documented shape is not read as if it were; a member that is null is not
-/// written. A member whose type the documentation does not fix (a flag, a time stamp or an id that the examples show
-/// both as a text and as a number) is read as a <see cref="JsonElement"/> and decided in <c>DynadotWireValues</c>.
+/// policy maps one to the other. The defaults of the framework are kept because they are what is wanted: names are
+/// matched case sensitively and a number must be a JSON number, never a string, so an answer that is not in the
+/// documented shape is not read as if it were. A member that is null is not written. A member whose type the
+/// documentation does not fix (a flag, a time stamp or an id that the examples show both as a text and as a number)
+/// is read as a <see cref="JsonElement"/> and decided in <c>DynadotWireValues</c>.
 /// </summary>
 internal static class DynadotJson
 {
@@ -17,8 +18,6 @@ internal static class DynadotJson
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        PropertyNameCaseInsensitive = false,
-        NumberHandling = JsonNumberHandling.Strict,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 

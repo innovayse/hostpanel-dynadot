@@ -35,7 +35,7 @@ internal static class DynadotDomainReader
         }
 
         var glue = wire.GlueInfo;
-        var hosted = string.Equals(glue?.GlueType, DynadotWords.HostedZone, StringComparison.OrdinalIgnoreCase);
+        var hosted = string.Equals(glue?.GlueType, DynadotWords.HostedZone, StringComparison.Ordinal);
         if (!ReadNameservers(glue, out var nameservers) || !ReadRecords(glue, hosted, out var records))
         {
             return null;
