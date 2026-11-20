@@ -6,6 +6,20 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- The plugin reports its status to the Integrations page through the SDK's `IPluginStatus`. The status is the existing connection test (`GET /accounts/info`) over the saved settings: healthy when Dynadot accepts the key and the signature, unavailable with a fixed sentence when nothing usable is saved, when the key or secret is refused or when Dynadot cannot be reached. The sentence never holds the key, the secret or a word of Dynadot. The settings are read in one place, `DynadotSettings`.
+- `rules/README.md`, the index of the house rules, which `CONTRIBUTING.md` already pointed to.
+- Tests that a documented sentence changed by a character, a case or a blank is not read as a refusal and throws, at the client and for the first registration, which depends on the sentence that says the account does not hold the domain.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.10.0, pinned to exactly that version, which moves the pin from 3.7.0. The releases in between add optional members and types only, so no code of the plugin changed because of it.
+- The README says that `"sdkVersion": "1.0"` in `plugin.json` is the plugin contract level, the one value the host accepts, and not the package version.
+- The README documents what is lost when a contact name of several words is split at its first space on a read, and records that the public documentation gives no structured error field, no time stamp unit, no flag spelling, no body for the removal of records and no shape for the price list, so those points stay in the list of assumptions for the sandbox.
+
 ## [1.0.1] - 2026-11-12
 
 ### Fixed

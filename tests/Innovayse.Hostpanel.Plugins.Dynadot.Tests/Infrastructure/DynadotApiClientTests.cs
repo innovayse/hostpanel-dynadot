@@ -132,6 +132,33 @@ public sealed class DynadotApiClientTests
             () => rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None));
     }
 
+    /// <summary>
+    /// A documented sentence that has changed in any way, by a character, a case or a blank, is not a refusal and
+    /// throws, so a vendor that rewords an answer stops the call instead of being read as a refusal.
+    /// </summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="sentence">The documented sentence, changed.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "Can not find the domain in the account")]
+    [InlineData(HttpStatusCode.NotFound, "can not find the domain in the account.")]
+    [InlineData(HttpStatusCode.NotFound, "Can not find the domain in the account. ")]
+    [InlineData(HttpStatusCode.NotFound, "Cannot find the domain in the account.")]
+    [InlineData(HttpStatusCode.Conflict, "The domain is not available!")]
+    [InlineData(HttpStatusCode.Conflict, "Order exists already")]
+    [InlineData(HttpStatusCode.Forbidden, "Your account is unable to submit new orders")]
+    [InlineData(HttpStatusCode.BadRequest, "The phone_number is too long")]
+    public async Task GetDomainAsync_ChangedDocumentedSentence_ThrowsUnexpected(HttpStatusCode status, string sentence)
+    {
+        var rig = ClientRig.Answering(
+            status,
+            "{\"code\":" + (int)status + ",\"message\":\"No\",\"error\":{\"description\":\"" + sentence + "\"}}");
+
+        var thrown = await Assert.ThrowsAsync<DynadotApiException>(
+            () => rig.Client.GetDomainAsync(rig.Connection, rig.Domain, CancellationToken.None));
+
+        Assert.Equal(DynadotUnavailableKind.Unexpected, thrown.Kind);
+    }
+
     /// <summary>A 400, 403 or 409 in words the documentation does not give throws instead of being reported.</summary>
     /// <param name="status">The HTTP status.</param>
     [Theory]

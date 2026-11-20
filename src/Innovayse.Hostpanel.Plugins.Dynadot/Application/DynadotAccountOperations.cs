@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Dynadot.Application.Interfaces;
@@ -8,9 +9,21 @@ using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Application;
 
-/// <summary>The operation about the account itself: whether the host can reach Dynadot with its key.</summary>
+/// <summary>
+/// The operations about the account itself: whether the host can reach Dynadot with its key, and the status the
+/// Integrations page shows for it.
+/// </summary>
 internal sealed class DynadotAccountOperations
 {
+    /// <summary>The detail of a status whose key or secret is missing or not usable.</summary>
+    private const string NotConfiguredDetail = "The API key or the API secret is missing or not usable.";
+
+    /// <summary>The detail of a status whose key or secret Dynadot refused.</summary>
+    private const string AuthenticationFailedDetail = "Dynadot refused the API key or the API secret.";
+
+    /// <summary>The detail of a status for a Dynadot that did not give a usable answer.</summary>
+    private const string UnreachableDetail = "Dynadot could not be reached.";
+
     /// <summary>The calls to Dynadot.</summary>
     private readonly IDynadotApi _api;
 
@@ -65,5 +78,33 @@ internal sealed class DynadotAccountOperations
             _logger.LogWarning("The Dynadot connection test failed with {Kind}.", exception.Kind);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }
+    }
+
+    /// <summary>
+    /// Reports how well the plugin works for the saved account: the connection test, read as a health. The detail
+    /// names the outcome and nothing else, so no key, no secret and no answer of Dynadot reaches the Integrations
+    /// page.
+    /// </summary>
+    /// <param name="connection">The account as the saved settings describe it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Healthy when Dynadot accepts the key and the signature, otherwise unavailable and why.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The connection test answered an outcome this code does not know.
+    /// </exception>
+    public async Task<PluginStatusReport> GetStatusAsync(RegistrarConnection connection, CancellationToken ct)
+    {
+        var test = await TestConnectionAsync(new RegistrarTestConnectionContext(connection), ct);
+        return test.Outcome switch
+        {
+            PanelConnectionOutcome.Connected => new PluginStatusReport(PluginHealth.Healthy),
+            PanelConnectionOutcome.NotConfigured => new PluginStatusReport(
+                PluginHealth.Unavailable,
+                NotConfiguredDetail),
+            PanelConnectionOutcome.AuthenticationFailed => new PluginStatusReport(
+                PluginHealth.Unavailable,
+                AuthenticationFailedDetail),
+            PanelConnectionOutcome.Unreachable => new PluginStatusReport(PluginHealth.Unavailable, UnreachableDetail),
+            _ => throw new ArgumentOutOfRangeException(nameof(connection), test.Outcome, "Not a known outcome."),
+        };
     }
 }

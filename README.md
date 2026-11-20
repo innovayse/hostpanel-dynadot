@@ -8,7 +8,9 @@ the Dynadot RESTful API. It is owned and published by Innovayse. It is an extern
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
 - Plugin id: `dynadot`, type `Registrar`, capability `registrarOperations`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`. The manifest declares
+  `"sdkVersion": "1.0"`, the plugin contract level the host accepts (exactly that value), which is not the package
+  version.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -62,10 +64,15 @@ and on every repeat.
   keeps contacts in the account and a domain points at four of them. A new contact is created and assigned in every role,
   because a contact can be shared by several domains, so changing it in place would change those too. The same contact as
   the registrant is `AlreadyApplied`. Dynadot has one name field, so the first and the last name are joined with a space
-  and split at the first space when read.
+  and split at the first space when read. That loses the boundary for a name of several words: a first name `Anna Maria`
+  with the last name `Smith` is read back as `Anna` and `Maria Smith`. The whole name is kept and sent unchanged, so
+  nothing reaches the registry wrong; only the split on a read is a guess, and no structured field for it is documented.
 - **DNS records** (`GET /domains/{domain}`, `POST` and `DELETE` on `/domains/{domain}/records`): See below.
 - **Test the connection** (`GET /accounts/info`): Never throws for a Dynadot that cannot be reached; a rejected key or
   signature is `AuthenticationFailed`. No version or count is made up.
+- **Status on the Integrations page** (`IPluginStatus`, the same `GET /accounts/info`): The connection test over the
+  saved settings, shown as healthy or unavailable with a fixed sentence (not configured, key or secret refused,
+  unreachable). The detail never holds the key, the secret or a word of Dynadot.
 
 All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
 
@@ -106,7 +113,10 @@ instead of being told the work was refused; those words with no name after them 
 The first registration depends on one sentence, because Dynadot gives no code for it: `GET /domains/{domain}` answers a
 domain the account does not hold with a 404 and `Can not find the domain in the account.`, and only that exact sentence
 means the domain is free to register. Any other 404 sentence throws, so a changed sentence stops the registration with a
-retryable error instead of looping or ordering twice. A registration, a transfer or a renewal that meets
+retryable error instead of looping or ordering twice; a test pins that a changed sentence throws, both at the client and
+for the first registration. The documentation page of the API describes an answer as the parts `Code`, `Message` and
+`Data` and gives no error name or error code beyond the status, so there is no structured signal to use instead (checked
+on 20 November 2026); the sentence tables stay until Dynadot publishes one. A registration, a transfer or a renewal that meets
 `Order exists already.` (an earlier try was queued or its answer was lost) is answered `AlreadyApplied` with an order
 that keeps polling, as a transfer does when it finds its earlier order. The documentation lists that sentence for the
 transfer and the renewal, not for the registration, which is answered the same way. A domain bought whose renewal
@@ -198,6 +208,13 @@ them in the sandbox before the first release:
 - A zone is Dynadot's when `glue_type` is `dns`, and `domain_info` lists the records of the zone in `glue_info` as the
   records call does. The documentation lists the glue types in lower case, but its example writes one in capitals
   (`REGISTRAR_PARKING`); the plugin matches the lower case word exactly.
+- The host reads the status of the plugin with `IPluginStatus.GetStatusAsync`, which carries no connection. The saved
+  settings are in the plugin configuration under `integration:dynadot:{key}`, and the plugin builds the connection from
+  them as the host does for a call.
+- The public documentation page lists the signature input (the key, the path with its query, the request id and the
+  body, joined by newlines, HMAC-SHA256 with the secret, base64) as the plugin builds it. It does not state the unit of
+  a time stamp, the spelling of a flag, the words of a transfer order, the body of the removal of records or the shape
+  of the price list, so those lines of this list stay open until the sandbox settles them (checked on 20 November 2026).
 - The host maps `api_username` to the account name, `api_key` to the API key and `test_mode` to the test mode.
 
 ## Brand assets
