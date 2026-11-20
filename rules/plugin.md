@@ -40,7 +40,8 @@ creates the plugin and the plugin has to compose itself. `Architecture/LayerDepe
 - `entryPoint` is the full name of the plugin class and must be updated if the class moves.
 - `version` equals `<Version>` in the project file and the release tag, without the `v`.
 - `settings` hold the API key, the API secret and the test mode switch; the host maps them to the
-  `RegistrarConnection` it hands over, and the plugin reads nothing else.
+  `RegistrarConnection` it hands over. The plugin reads them itself only for its status, which carries no connection
+  (`DynadotSettings`), and reads nothing else.
 
 ## What a plugin may and may not do
 

@@ -1,8 +1,12 @@
+using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
+using Innovayse.Hostpanel.Plugins.Dynadot.Application;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Dynadot.Tests.Support;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Tests.Application;
 
@@ -232,11 +236,37 @@ public sealed class DynadotRegistrationTests
     public async Task RegisterAsync_ServerError_Throws()
     {
         var harness = new DynadotHarness();
-        harness.Server.Fail = System.Net.HttpStatusCode.ServiceUnavailable;
+        harness.Server.Fail = HttpStatusCode.ServiceUnavailable;
 
         var thrown = await Assert.ThrowsAsync<DynadotApiException>(
             () => harness.Plugin.RegisterAsync(Context(harness), CancellationToken.None));
 
         Assert.Equal(DynadotUnavailableKind.ServerError, thrown.Kind);
+    }
+
+    /// <summary>
+    /// The first registration depends on the exact sentence that says the account does not hold the domain. When
+    /// that sentence changes, the registration throws and orders nothing, instead of reading the change as a free name.
+    /// </summary>
+    [Fact]
+    public async Task RegisterAsync_ChangedAbsenceSentence_ThrowsAndOrdersNothing()
+    {
+        var harness = new DynadotHarness();
+        var handler = ScriptedHandler.Always(
+            HttpStatusCode.NotFound,
+            "{\"code\":404,\"message\":\"Not Found\",\"error\":{\"description\":"
+            + "\"Can not find the domain in this account.\"}}");
+        var plugin = new DynadotRegistrarPlugin(
+            new ConfigurationBuilder().Build(),
+            new RecordingLogger<DynadotRegistrarPlugin>(),
+            new FakeTransport(handler),
+            DynadotHarness.Deadline,
+            new FakeTimeProvider(DynadotHarness.Now));
+
+        var thrown = await Assert.ThrowsAsync<DynadotApiException>(
+            () => plugin.RegisterAsync(Context(harness), CancellationToken.None));
+
+        Assert.Equal(DynadotUnavailableKind.Unexpected, thrown.Kind);
+        Assert.DoesNotContain(handler.Requests, request => request.PathEndsWith("/register"));
     }
 }
