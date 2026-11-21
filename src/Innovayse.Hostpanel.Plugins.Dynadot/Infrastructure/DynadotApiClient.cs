@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Dynadot.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
@@ -74,16 +75,12 @@ internal sealed class DynadotApiClient : IDynadotApi
         DynadotPurchase purchase,
         CancellationToken ct)
     {
-        var contact = DynadotContactMapper.ToWire(purchase.Contact);
-        var body = new DynadotOrderBodyWire(new DynadotOrderWire(
+        var body = OrderBody(
             purchase.Years,
             null,
-            contact,
-            contact,
-            contact,
-            contact,
+            purchase.Contacts,
             purchase.Nameservers.Count == 0 ? null : purchase.Nameservers,
-            DynadotWords.Word(purchase.Privacy ? DynadotPrivacy.Full : DynadotPrivacy.Off)));
+            purchase.Privacy);
         var call = new DynadotCall(
             DynadotOperations.Register,
             HttpMethod.Post,
@@ -118,16 +115,12 @@ internal sealed class DynadotApiClient : IDynadotApi
         DynadotTransfer transfer,
         CancellationToken ct)
     {
-        var contact = DynadotContactMapper.ToWire(transfer.Contact);
-        var body = new DynadotOrderBodyWire(new DynadotOrderWire(
+        var body = OrderBody(
             DynadotLimits.TransferYears,
             transfer.EppCode,
-            contact,
-            contact,
-            contact,
-            contact,
+            transfer.Contacts,
             null,
-            DynadotWords.Word(transfer.Privacy ? DynadotPrivacy.Full : DynadotPrivacy.Off)));
+            transfer.Privacy);
         var call = new DynadotCall(
             DynadotOperations.TransferIn,
             HttpMethod.Post,
@@ -337,6 +330,31 @@ internal sealed class DynadotApiClient : IDynadotApi
         return ChangeAsync(connection, call, ct);
     }
 
+    /// <summary>Builds the body of a registration or of an incoming transfer.</summary>
+    /// <param name="years">The period in years.</param>
+    /// <param name="authCode">The authorization code of a transfer, or null for a registration. Secret.</param>
+    /// <param name="contacts">The four contacts, each sent in its own role. Personal data.</param>
+    /// <param name="nameservers">The nameservers, or null for Dynadot's own.</param>
+    /// <param name="privacy">Whether the registrant's details are hidden in the public WHOIS record.</param>
+    /// <returns>The body.</returns>
+    private static DynadotOrderBodyWire OrderBody(
+        int years,
+        string? authCode,
+        DynadotRoleContacts contacts,
+        IReadOnlyList<string>? nameservers,
+        bool privacy)
+    {
+        return new DynadotOrderBodyWire(new DynadotOrderWire(
+            years,
+            authCode,
+            DynadotContactMapper.ToWire(contacts.Registrant),
+            DynadotContactMapper.ToWire(contacts.Admin),
+            DynadotContactMapper.ToWire(contacts.Technical),
+            DynadotContactMapper.ToWire(contacts.Billing),
+            nameservers,
+            DynadotWords.Word(privacy ? DynadotPrivacy.Full : DynadotPrivacy.Off)));
+    }
+
     /// <summary>Builds a call that replaces a setting of a domain.</summary>
     /// <typeparam name="TBody">The wire type of the body.</typeparam>
     /// <param name="operation">The name of the operation.</param>
@@ -358,7 +376,11 @@ internal sealed class DynadotApiClient : IDynadotApi
     /// <summary>Reads the answer to a search.</summary>
     /// <param name="call">The call.</param>
     /// <param name="reply">The answer.</param>
-    /// <returns>Available only when Dynadot says so and the name is not a premium name.</returns>
+    /// <returns>
+    /// Available only when Dynadot says so and the name is not a premium name. An available premium name is not
+    /// available to this plugin and carries the reason <c>Premium</c>; no price is given, because the search answer
+    /// documents none. A taken name carries no reason, because the answer does not say why.
+    /// </returns>
     /// <exception cref="DynadotApiException">The answer holds no flag or premium word the plugin can read.</exception>
     private static RegistrarAvailability ReadAvailability(DynadotCall call, DynadotHttpReply reply)
     {
@@ -369,9 +391,14 @@ internal sealed class DynadotApiClient : IDynadotApi
         }
 
         // A premium name is sold at a price the plugin does not ask for (register_premium is never sent).
-        return wire.Premium is { } word && DynadotWords.IsPremium(word) is { } premium
-            ? new RegistrarAvailability(available.Value && !premium)
-            : throw DynadotAnswers.Unexpected(call, reply);
+        if (wire.Premium is not { } word || DynadotWords.IsPremium(word) is not { } premium)
+        {
+            throw DynadotAnswers.Unexpected(call, reply);
+        }
+
+        return available.Value && premium
+            ? new RegistrarAvailability(false) { Reason = RegistrarAvailabilityReason.Premium }
+            : new RegistrarAvailability(available.Value);
     }
 
     /// <summary>Reads the expiry of the answer to a registration or a renewal.</summary>

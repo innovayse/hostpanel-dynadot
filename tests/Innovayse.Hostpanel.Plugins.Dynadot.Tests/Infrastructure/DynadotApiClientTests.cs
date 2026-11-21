@@ -235,6 +235,33 @@ public sealed class DynadotApiClientTests
         Assert.Empty(rig.OnlyRequest().Signature);
     }
 
+    /// <summary>Only an available premium name carries a reason, and no price is read from the answer.</summary>
+    /// <param name="available">The member as the answer writes it.</param>
+    /// <param name="premium">The premium word.</param>
+    /// <param name="premiumExpected">Whether the reason is premium.</param>
+    [Theory]
+    [InlineData("\"Yes\"", "yes", true)]
+    [InlineData("\"Yes\"", "no", false)]
+    [InlineData("\"No\"", "yes", false)]
+    [InlineData("\"No\"", "no", false)]
+    public async Task CheckAvailabilityAsync_Reason_IsPremiumOnlyForAnAvailablePremiumName(
+        string available,
+        string premium,
+        bool premiumExpected)
+    {
+        var rig = ClientRig.Answering(
+            HttpStatusCode.OK,
+            "{\"code\":200,\"message\":\"Success\",\"data\":{\"domain_name\":\"example.com\",\"available\":" + available
+            + ",\"premium\":\"" + premium + "\"}}");
+
+        var reply = await rig.Client.CheckAvailabilityAsync(rig.Connection, rig.Domain, CancellationToken.None);
+
+        RegistrarAvailabilityReason? expected = premiumExpected ? RegistrarAvailabilityReason.Premium : null;
+
+        Assert.Equal(expected, reply.Value.Reason);
+        Assert.Null(reply.Value.PremiumPrice);
+    }
+
     /// <summary>A search answer without a flag or with an unknown premium word throws.</summary>
     /// <param name="data">The data member.</param>
     [Theory]

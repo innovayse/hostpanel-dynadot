@@ -269,4 +269,95 @@ public sealed class DynadotRegistrationTests
         Assert.Equal(DynadotUnavailableKind.Unexpected, thrown.Kind);
         Assert.DoesNotContain(handler.Requests, request => request.PathEndsWith("/register"));
     }
+
+    /// <summary>A role contact is sent in its own role, and a role without one gets the registrant.</summary>
+    [Fact]
+    public async Task RegisterAsync_RoleContacts_AreSentEachInItsRole()
+    {
+        var harness = new DynadotHarness();
+        var admin = DynadotHarness.Contact() with { FirstName = "Alex" };
+        var technical = DynadotHarness.Contact() with { FirstName = "Tim" };
+        var context = Context(harness) with { RoleContacts = new RegistrarRoleContacts(admin, technical, null) };
+
+        await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        var sent = harness.Server.Requests.Single(request => request.PathEndsWith("/register"));
+        Assert.Equal("Jane Doe", sent.ContactNameOf("registrant_contact"));
+        Assert.Equal("Alex Doe", sent.ContactNameOf("admin_contact"));
+        Assert.Equal("Tim Doe", sent.ContactNameOf("tech_contact"));
+        Assert.Equal("Jane Doe", sent.ContactNameOf("billing_contact"));
+    }
+
+    /// <summary>A role contact that is incomplete refuses the registration before anything is sent.</summary>
+    [Fact]
+    public async Task RegisterAsync_IncompleteRoleContact_IsRefusedWithoutARequest()
+    {
+        var harness = new DynadotHarness();
+        var billing = DynadotHarness.Contact() with { Email = string.Empty };
+        var context = Context(harness) with { RoleContacts = new RegistrarRoleContacts(null, null, billing) };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// Extended attributes cannot be sent to Dynadot, so the registration is refused instead of losing them silently.
+    /// </summary>
+    [Fact]
+    public async Task RegisterAsync_ExtendedAttributes_AreRefusedWithoutARequest()
+    {
+        var harness = new DynadotHarness();
+        var context = Context(harness) with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["company_number"] = "12345" },
+        };
+
+        var result = await harness.Plugin.RegisterAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>Dynadot has no consent member, so an agreement changes nothing that is sent.</summary>
+    [Fact]
+    public async Task RegisterAsync_WithAnAgreement_SendsTheSameBody()
+    {
+        var plain = new DynadotHarness();
+        var agreed = new DynadotHarness();
+        var agreement = new RegistrarAgreement("203.0.113.7", DynadotHarness.Now);
+
+        await plain.Plugin.RegisterAsync(Context(plain), CancellationToken.None);
+        await agreed.Plugin.RegisterAsync(Context(agreed) with { Agreement = agreement }, CancellationToken.None);
+
+        var plainBody = plain.Server.Requests.Single(request => request.PathEndsWith("/register")).Body;
+        var agreedBody = agreed.Server.Requests.Single(request => request.PathEndsWith("/register")).Body;
+        Assert.Equal(plainBody, agreedBody);
+    }
+
+    /// <summary>An available premium name is not available here and says why; a taken name says nothing.</summary>
+    [Fact]
+    public async Task CheckAvailabilityAsync_PremiumAndTakenNames_CarryTheirReasons()
+    {
+        var harness = new DynadotHarness();
+        harness.Server.Taken.Add("taken.com");
+        harness.Server.Premium.Add("premium.com");
+
+        var premium = await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(harness.Connection(), "premium.com"),
+            CancellationToken.None);
+        var taken = await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(harness.Connection(), "taken.com"),
+            CancellationToken.None);
+        var free = await harness.Plugin.CheckAvailabilityAsync(
+            new RegistrarAvailabilityContext(harness.Connection(), "free.com"),
+            CancellationToken.None);
+
+        Assert.Equal(RegistrarAvailabilityReason.Premium, premium.Value?.Reason);
+        Assert.Null(premium.Value?.PremiumPrice);
+        Assert.Null(taken.Value?.Reason);
+        Assert.Null(free.Value?.Reason);
+    }
 }

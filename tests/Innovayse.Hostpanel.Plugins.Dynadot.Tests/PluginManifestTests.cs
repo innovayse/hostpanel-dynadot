@@ -79,6 +79,16 @@ public sealed class PluginManifestTests
         Assert.False(typeof(IRegistrarWhoisPlugin).IsAssignableFrom(plugin));
     }
 
+    /// <summary>
+    /// The plugin reads members of the contexts that SDK 3.11.0 added, so the manifest asks for the first host that
+    /// sends them.
+    /// </summary>
+    [Fact]
+    public void Manifest_AsksForTheHostThatSendsTheSdk311Members()
+    {
+        Assert.Equal("0.8.0", Load().MinHostVersion);
+    }
+
     /// <summary>The entry point names the plugin class.</summary>
     [Fact]
     public void Manifest_EntryPointIsThePluginClass()

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Innovayse.Hostpanel.Plugins.Dynadot.Tests.Support;
 
 /// <summary>One request a fake Dynadot received, as the plugin sent it.</summary>
@@ -24,6 +26,14 @@ internal sealed record RecordedRequest(
 
     /// <summary>The header that carries the signature of a call.</summary>
     private const string SignatureHeader = "X-Signature";
+
+    /// <summary>Reads the name of the contact an order body sends in one role.</summary>
+    /// <param name="role">The member of the order that holds the contact, such as <c>admin_contact</c>.</param>
+    /// <returns>The name of the contact, or null when the body holds none in that role.</returns>
+    public string? ContactNameOf(string role)
+    {
+        return JsonNode.Parse(Body)?["domain"]?[role]?["name"]?.GetValue<string>();
+    }
 
     /// <summary>Tells whether the path of the request ends with a text.</summary>
     /// <param name="suffix">The end of the path.</param>

@@ -31,16 +31,24 @@ The plugin keeps no state between calls. The reference of a domain is its name, 
 and on every repeat.
 
 - **Check availability** (`GET /domains/{domain}/search`): A name is available when Dynadot says so and says the name is
-  not a premium name. Premium names are not sold: the plugin never sends `register_premium` or `transfer_premium`.
+  not a premium name. Premium names are not sold: the plugin never sends `register_premium` or `transfer_premium`. An
+  available premium name is answered as not available with the reason `Premium` and no price, because the search answer
+  documents none. A taken name carries no reason, because the answer does not say why it is not available.
 - **Register** (`GET /domains/{domain}`, `POST /domains/{domain}/register`, `PUT /domains/{domain}/renew_option`): The
-  account is read first: a domain it holds is answered `AlreadyApplied` and nothing is bought. The one contact is sent in
-  all four roles. The renewal setting is written after the purchase (`auto` or `donot`), so the account default never
-  decides it. If that follow-up call is refused the registration throws, the host repeats it, and the repeat finds the
-  domain and writes the setting again. Privacy is `full` or `off`.
+  account is read first: a domain it holds is answered `AlreadyApplied` and nothing is bought. The registrant, the
+  administrative, the technical and the billing contact are each sent in their own role, and a role the host sent no
+  contact for gets the registrant. Every one of the four must be complete, or the order is refused as `ContactInvalid`.
+  Dynadot documents no place for the registry attributes some top level domains need, so an order with extended
+  attributes is refused as `TldNotSupported` before anything is sent, instead of being registered without them. The
+  consent record of the host (`Agreement`) is not sent, because Dynadot has no member for it. The renewal setting is
+  written after the purchase (`auto` or `donot`), so the account default never decides it. If that follow-up call is
+  refused the registration throws, the host repeats it, and the repeat finds the domain and writes the setting again.
+  Privacy is `full` or `off`.
 - **Transfer in** (`GET /domains/{domain}`, `GET /domains/{domain}/transfer_status`, `POST /domains/{domain}/transfer_in`):
   A domain the account holds, or an incoming order that is still being worked on, is `AlreadyApplied`, so a repeat after
-  a lost answer finds the earlier order. The period is one year, because Dynadot allows no other and the contract carries
-  none. Dynadot answers 200 or 202 without an order id, so the order is polled by the domain name.
+  a lost answer finds the earlier order. The period is one year, because Dynadot allows no other: a transfer whose `Years`
+  is not 1 is refused as `Other` before anything is sent, and the contacts, the extended attributes and the agreement are
+  handled as for a registration. Dynadot answers 200 or 202 without an order id, so the order is polled by the domain name.
 - **Renew** (`GET /domains/{domain}`, `POST /domains/{domain}/renew`): Dynadot wants the year the registration now ends
   in, so the domain is read first. Idempotent through `CurrentExpiresAt`: when the expiry Dynadot shows is already at or
   past that date plus the years, the answer is `AlreadyApplied` and nothing is sent. Without `CurrentExpiresAt` (the host
@@ -63,7 +71,10 @@ and on every repeat.
 - **Read and replace the contact** (`GET /contacts/{id}`, `POST /contacts`, `PUT /domains/{domain}/contacts`): Dynadot
   keeps contacts in the account and a domain points at four of them. A new contact is created and assigned in every role,
   because a contact can be shared by several domains, so changing it in place would change those too. The same contact as
-  the registrant is `AlreadyApplied`. Dynadot has one name field, so the first and the last name are joined with a space
+  the registrant is `AlreadyApplied`. The domain read documents only the registrant contact, so the roles that are held
+  cannot be compared: a change that gives the administrative, technical or billing role a contact different from the
+  registrant is refused as `Other`, and extended attributes are refused as `TldNotSupported`, rather than applied to every
+  role or dropped. Dynadot has one name field, so the first and the last name are joined with a space
   and split at the first space when read. That loses the boundary for a name of several words: a first name `Anna Maria`
   with the last name `Smith` is read back as `Anna` and `Maria Smith`. The whole name is kept and sent unchanged, so
   nothing reaches the registry wrong; only the split on a read is a guess, and no structured field for it is documented.
@@ -154,6 +165,11 @@ The plugin offers an operation only when Dynadot documents the call. These are n
   `forward` and `mtype_none`, `mtype_mx`, `mtype_forward`), so the wire value cannot be fixed without the sandbox.
 - The WHOIS lookup and a DNS management switch: Dynadot has no such call.
 
+- Child nameservers (hosts), DNSSEC, the list of the domains of the account, the account balance and the restore of a
+  domain in redemption: the public documentation of the RESTful API gives no path, body or answer for them that could be
+  read, so none is offered until they are documented. The older API has such commands, which are not used.
+- Per role contacts on a change of the contacts, for the reason given under the contact above.
+
 The manifest declares only `registrarOperations`.
 
 ## Credentials and environments
@@ -198,6 +214,9 @@ them in the sandbox before the first release:
   its transfer status call shows only `Transferred`.
 - The renewal and privacy words that `domain_info` shows are the ones the setting calls take (`auto`, `donot`, `reset`;
   `off`, `partial`, `full`).
+- The register and transfer bodies take the four contacts in `registrant_contact`, `admin_contact`, `tech_contact` and
+  `billing_contact`, as the documentation shows, and take no member for registry attributes or for consent. Whether a
+  top level domain that needs such attributes can be registered through the RESTful API at all is not known.
 - A registration that leaves the contact roles and the nameservers out would use the account defaults, so all four contacts
   are sent; Dynadot's own nameservers are used when the host sends none.
 - A transfer in is accepted with 200 or 202, and an order id is not returned, so the order is found by the transfer status.

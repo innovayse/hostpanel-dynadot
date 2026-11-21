@@ -169,19 +169,32 @@ internal sealed class DynadotSettingsOperations
     /// Replaces the contacts of a domain with one contact in every role, as at registration. The contact is created in
     /// the account first and then assigned, because the contacts of an account can be shared by several domains.
     /// </summary>
-    /// <param name="context">The account, the domain and the contact.</param>
+    /// <param name="context">The account, the domain, the contacts and the attributes.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// <c>Succeeded</c>, <c>AlreadyApplied</c> when the registrant already is this contact, <c>NotFound</c> or a
-    /// refusal of Dynadot.
+    /// refusal of Dynadot. Extended attributes are refused as <c>TldNotSupported</c>, and a role contact that differs
+    /// from the registrant as <c>Other</c>, before any call.
     /// </returns>
     public async Task<OperationResult<RegistrarRefusalReason>> SetContactAsync(
         RegistrarContactContext context,
         CancellationToken ct)
     {
-        if (!DynadotContacts.IsComplete(context.Contact))
+        if (!DynadotExtendedAttributes.CanBeSent(context.ExtendedAttributes))
+        {
+            return OperationResult<RegistrarRefusalReason>.Refused(RegistrarRefusalReason.TldNotSupported);
+        }
+
+        if (!DynadotContacts.AreComplete(context.Contact, context.RoleContacts))
         {
             return OperationResult<RegistrarRefusalReason>.Refused(RegistrarRefusalReason.ContactInvalid);
+        }
+
+        // The domain read shows only the registrant contact, so a change that gives a role its own contact cannot be
+        // compared with what the roles hold; it is refused rather than applied to every role.
+        if (DynadotContacts.HasSeparateRoles(DynadotContacts.RolesOf(context.Contact, context.RoleContacts)))
+        {
+            return OperationResult<RegistrarRefusalReason>.Refused(RegistrarRefusalReason.Other);
         }
 
         var loaded = await _loader.LoadDomainAsync(context.Connection, context.Domain, ct);
