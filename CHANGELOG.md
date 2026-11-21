@@ -6,6 +6,25 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- Per role contacts on a registration and on a transfer in. The administrative, technical and billing contacts the host sends are written in their own roles of the order, and a role without one gets the registrant. All four contacts must be complete, or the order is refused as `ContactInvalid`.
+- The availability of an available premium name now says why it is not available: the reason `Premium`, with no price, because the search answer documents none.
+
+### Changed
+
+- An order with extended attributes (the registry values some top level domains need) is refused as `TldNotSupported` before anything is sent, on a registration, a transfer in and a change of contacts. Dynadot documents no place for them, and the plugin used to drop them without a word.
+- A transfer in whose `Years` is not 1 is refused as `Other` before anything is sent. Dynadot allows one year only, and the plugin used to ignore the value.
+- A change of contacts that gives the administrative, technical or billing role a contact different from the registrant is refused as `Other`, because the domain read documents only the registrant contact and the roles held cannot be compared. It used to apply the registrant to every role.
+- The consent record (`Agreement`) is documented as not sent, and a test pins that it changes nothing in the body.
+- The plugin reads members that `Hostpanel.Sdk` 3.11.0 added to the contexts, so `minHostVersion` is now 0.8.0.
+
+### Not added
+
+- Child nameservers, DNSSEC, the domain list, the account balance and the restore of a domain in redemption. The public documentation of the RESTful API gives no path, body or answer for them that could be read, and no call is invented. They are listed under "Not offered" in the README.
+
 ## [1.2.0] - 2026-11-21
 
 ### Changed

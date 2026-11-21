@@ -210,4 +210,62 @@ public sealed class DynadotSettingsTests
         Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
         Assert.Empty(harness.Server.Requests);
     }
+
+    /// <summary>Extended attributes cannot be sent to Dynadot, so the change is refused without a request.</summary>
+    [Fact]
+    public async Task SetContactAsync_ExtendedAttributes_AreRefusedWithoutARequest()
+    {
+        var harness = new DynadotHarness();
+        harness.Hold(Name);
+        var context = new RegistrarContactContext(
+            harness.Connection(),
+            harness.DomainOf(Name),
+            DynadotHarness.Contact())
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["company_number"] = "12345" },
+        };
+
+        var result = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>A role that would get a contact of its own is refused, because the roles held are not read.</summary>
+    [Fact]
+    public async Task SetContactAsync_RoleWithItsOwnContact_IsRefusedWithoutARequest()
+    {
+        var harness = new DynadotHarness();
+        harness.Hold(Name);
+        var technical = DynadotHarness.Contact() with { FirstName = "Tim" };
+        var context = new RegistrarContactContext(
+            harness.Connection(),
+            harness.DomainOf(Name),
+            DynadotHarness.Contact())
+        {
+            RoleContacts = new RegistrarRoleContacts(null, technical, null),
+        };
+
+        var result = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>Role contacts that equal the registrant are applied like the one contact.</summary>
+    [Fact]
+    public async Task SetContactAsync_RolesEqualToTheRegistrant_AreAppliedLikeOneContact()
+    {
+        var harness = new DynadotHarness();
+        harness.Hold(Name);
+        var contact = DynadotHarness.Contact();
+        var context = new RegistrarContactContext(harness.Connection(), harness.DomainOf(Name), contact)
+        {
+            RoleContacts = new RegistrarRoleContacts(contact, contact, contact),
+        };
+
+        var result = await harness.Plugin.SetContactAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+    }
 }

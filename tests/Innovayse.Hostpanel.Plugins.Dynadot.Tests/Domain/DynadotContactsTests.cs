@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Registrar;
 using Innovayse.Hostpanel.Plugins.Dynadot.Domain;
 using Innovayse.Hostpanel.Plugins.Dynadot.Tests.Support;
 
@@ -73,5 +74,49 @@ public sealed class DynadotContactsTests
 
         Assert.DoesNotContain("jane.doe@example.test", text, StringComparison.Ordinal);
         Assert.DoesNotContain("5550100123", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A role without a contact gets the registrant, and a role with one keeps it, normalized.</summary>
+    [Fact]
+    public void RolesOf_RoleWithoutContact_GetsTheRegistrant()
+    {
+        var registrant = DynadotHarness.Contact();
+        var admin = DynadotHarness.Contact() with { FirstName = " Alex ", Country = "gb" };
+
+        var roles = DynadotContacts.RolesOf(registrant, new RegistrarRoleContacts(admin, null, null));
+
+        Assert.Equal("Alex", roles.Admin.FirstName);
+        Assert.Equal("GB", roles.Admin.Country);
+        Assert.Equal(DynadotContacts.Normalize(registrant), roles.Registrant);
+        Assert.Equal(roles.Registrant, roles.Technical);
+        Assert.Equal(roles.Registrant, roles.Billing);
+    }
+
+    /// <summary>Every one of the four contacts must be complete, not only the registrant.</summary>
+    [Fact]
+    public void AreComplete_AnIncompleteRole_IsFalse()
+    {
+        var registrant = DynadotHarness.Contact();
+        var broken = DynadotHarness.Contact() with { City = string.Empty };
+
+        Assert.True(DynadotContacts.AreComplete(registrant, RegistrarRoleContacts.None));
+        Assert.False(DynadotContacts.AreComplete(registrant, new RegistrarRoleContacts(broken, null, null)));
+        Assert.False(DynadotContacts.AreComplete(registrant, new RegistrarRoleContacts(null, broken, null)));
+        Assert.False(DynadotContacts.AreComplete(registrant, new RegistrarRoleContacts(null, null, broken)));
+        Assert.False(DynadotContacts.AreComplete(broken, RegistrarRoleContacts.None));
+    }
+
+    /// <summary>Roles that hold the registrant, or an equal contact, are not separate.</summary>
+    [Fact]
+    public void HasSeparateRoles_OnlyWhenARoleDiffersFromTheRegistrant()
+    {
+        var registrant = DynadotHarness.Contact();
+        var other = DynadotHarness.Contact() with { FirstName = "Tim" };
+
+        var same = DynadotContacts.RolesOf(registrant, new RegistrarRoleContacts(registrant, registrant, null));
+        var apart = DynadotContacts.RolesOf(registrant, new RegistrarRoleContacts(null, null, other));
+
+        Assert.False(DynadotContacts.HasSeparateRoles(same));
+        Assert.True(DynadotContacts.HasSeparateRoles(apart));
     }
 }

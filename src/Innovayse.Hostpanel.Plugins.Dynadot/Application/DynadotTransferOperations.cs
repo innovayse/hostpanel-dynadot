@@ -30,9 +30,13 @@ internal sealed class DynadotTransferOperations
     }
 
     /// <summary>Starts an incoming transfer, unless the account holds the domain or has an order for it.</summary>
-    /// <param name="context">The account, the name, the authorization code and the contact.</param>
+    /// <param name="context">The account, the name, the code, the period, the contacts and the attributes.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The order, <c>AlreadyApplied</c> for a transfer under way or done, or a refusal.</returns>
+    /// <returns>
+    /// The order, <c>AlreadyApplied</c> for a transfer under way or done, or a refusal. A period other than the one
+    /// year Dynadot allows is refused as <c>Other</c>, and extended attributes as <c>TldNotSupported</c>, before any
+    /// call.
+    /// </returns>
     public async Task<ValueResult<RegistrarOrder, RegistrarRefusalReason>> TransferAsync(
         RegistrarTransferContext context,
         CancellationToken ct)
@@ -52,7 +56,17 @@ internal sealed class DynadotTransferOperations
             return Refused(RegistrarRefusalReason.EppCodeInvalid);
         }
 
-        if (!DynadotContacts.IsComplete(context.Contact))
+        if (context.Years != DynadotLimits.TransferYears)
+        {
+            return Refused(RegistrarRefusalReason.Other);
+        }
+
+        if (!DynadotExtendedAttributes.CanBeSent(context.ExtendedAttributes))
+        {
+            return Refused(RegistrarRefusalReason.TldNotSupported);
+        }
+
+        if (!DynadotContacts.AreComplete(context.Contact, context.RoleContacts))
         {
             return Refused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -85,7 +99,7 @@ internal sealed class DynadotTransferOperations
             domain,
             context.EppCode.Trim(),
             context.WhoisPrivacy,
-            DynadotContacts.Normalize(context.Contact));
+            DynadotContacts.RolesOf(context.Contact, context.RoleContacts));
         var reply = await _api.TransferInAsync(connection, transfer, ct);
         return reply.Failure switch
         {

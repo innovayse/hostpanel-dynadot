@@ -32,6 +32,41 @@ internal static class DynadotContacts
             && !string.IsNullOrWhiteSpace(contact.PostalCode);
     }
 
+    /// <summary>Tells whether the registrant and every role contact an order carries are complete.</summary>
+    /// <param name="registrant">The registrant contact. Personal data.</param>
+    /// <param name="roles">The role contacts the host sent; a role without one is the registrant.</param>
+    /// <returns>True when each of the four contacts passes <see cref="IsComplete"/>.</returns>
+    public static bool AreComplete(RegistrarContact registrant, RegistrarRoleContacts roles)
+    {
+        return IsComplete(registrant)
+            && IsComplete(roles.AdminOr(registrant))
+            && IsComplete(roles.TechnicalOr(registrant))
+            && IsComplete(roles.BillingOr(registrant));
+    }
+
+    /// <summary>Gives every role its contact, normalized; a role the host sent none for gets the registrant.</summary>
+    /// <param name="registrant">The registrant contact. Personal data.</param>
+    /// <param name="roles">The role contacts the host sent.</param>
+    /// <returns>The four contacts.</returns>
+    public static DynadotRoleContacts RolesOf(RegistrarContact registrant, RegistrarRoleContacts roles)
+    {
+        return new DynadotRoleContacts(
+            Normalize(registrant),
+            Normalize(roles.AdminOr(registrant)),
+            Normalize(roles.TechnicalOr(registrant)),
+            Normalize(roles.BillingOr(registrant)));
+    }
+
+    /// <summary>Tells whether any role has a contact of its own, other than the registrant.</summary>
+    /// <param name="roles">The four contacts, normalized.</param>
+    /// <returns>True when the admin, technical or billing contact differs from the registrant.</returns>
+    public static bool HasSeparateRoles(DynadotRoleContacts roles)
+    {
+        return !Same(roles.Registrant, roles.Admin)
+            || !Same(roles.Registrant, roles.Technical)
+            || !Same(roles.Registrant, roles.Billing);
+    }
+
     /// <summary>Puts a contact in one form, so a contact from the host and one from Dynadot can be compared.</summary>
     /// <param name="contact">The contact. Personal data.</param>
     /// <returns>

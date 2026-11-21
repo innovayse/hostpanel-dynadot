@@ -102,7 +102,11 @@ public sealed class DynadotSecretHandlingTests
     public void TheInternalRecords_PrintedAsText_HoldNoSecret()
     {
         var name = DynadotDomainName.TryParse(Name) ?? throw new InvalidOperationException("Not a domain name.");
-        var transfer = new DynadotTransfer(name, Code, true, DynadotHarness.Contact());
+        var transfer = new DynadotTransfer(
+            name,
+            Code,
+            true,
+            DynadotContacts.RolesOf(DynadotHarness.Contact(), RegistrarRoleContacts.None));
 
         AssertClean(transfer.ToString());
         AssertClean(DynadotHarness.CheckedConnection().ToString());

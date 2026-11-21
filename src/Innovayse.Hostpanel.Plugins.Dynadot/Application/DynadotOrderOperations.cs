@@ -54,11 +54,12 @@ internal sealed class DynadotOrderOperations
     }
 
     /// <summary>Registers a domain, unless the account already holds it, and sets its renewal.</summary>
-    /// <param name="context">The account, the name, the period, the options and the contact.</param>
+    /// <param name="context">The account, the name, the period, the options, the contacts and the attributes.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The order, <c>AlreadyApplied</c> for a domain the account holds or an order Dynadot already has for it, or a
-    /// refusal; a name Dynadot says is not available, and a premium name, are refused as unavailable.
+    /// refusal; a name Dynadot says is not available, and a premium name, are refused as unavailable, and an order
+    /// with extended attributes is refused as <c>TldNotSupported</c> because Dynadot has no place for them.
     /// </returns>
     /// <exception cref="DynadotApiException">
     /// The domain is bought but the renewal setting that follows it was refused (<c>Incomplete</c>), so the work is
@@ -83,7 +84,12 @@ internal sealed class DynadotOrderOperations
             return Refused(RegistrarRefusalReason.Other);
         }
 
-        if (!DynadotContacts.IsComplete(context.Contact))
+        if (!DynadotExtendedAttributes.CanBeSent(context.ExtendedAttributes))
+        {
+            return Refused(RegistrarRefusalReason.TldNotSupported);
+        }
+
+        if (!DynadotContacts.AreComplete(context.Contact, context.RoleContacts))
         {
             return Refused(RegistrarRefusalReason.ContactInvalid);
         }
@@ -110,7 +116,7 @@ internal sealed class DynadotOrderOperations
             context.Years,
             context.WhoisPrivacy,
             nameservers,
-            DynadotContacts.Normalize(context.Contact));
+            DynadotContacts.RolesOf(context.Contact, context.RoleContacts));
         var reply = await _api.RegisterAsync(connection, purchase, ct);
         if (reply.Failure == DynadotFailure.OrderExists)
         {

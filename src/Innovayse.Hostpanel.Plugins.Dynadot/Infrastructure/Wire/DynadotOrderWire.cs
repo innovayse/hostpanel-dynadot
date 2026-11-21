@@ -7,9 +7,15 @@ namespace Innovayse.Hostpanel.Plugins.Dynadot.Infrastructure.Wire;
 /// <param name="Duration">The period in years.</param>
 /// <param name="AuthCode">The authorization code of a transfer, or null for a registration. Secret.</param>
 /// <param name="RegistrantContact">The registrant contact. Personal data.</param>
-/// <param name="AdminContact">The administrative contact, the same person. Personal data.</param>
-/// <param name="TechContact">The technical contact, the same person. Personal data.</param>
-/// <param name="BillingContact">The billing contact, the same person. Personal data.</param>
+/// <param name="AdminContact">
+/// The administrative contact, which may be another person than the registrant. Personal data.
+/// </param>
+/// <param name="TechContact">
+/// The technical contact, which may be another person than the registrant. Personal data.
+/// </param>
+/// <param name="BillingContact">
+/// The billing contact, which may be another person than the registrant. Personal data.
+/// </param>
 /// <param name="NameServerList">The nameservers, or null for Dynadot's own.</param>
 /// <param name="Privacy">The word of the privacy level.</param>
 internal sealed record DynadotOrderWire(

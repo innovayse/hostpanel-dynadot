@@ -244,4 +244,90 @@ public sealed class DynadotTransferTests
         Assert.Equal(HttpMethod.Get, read.Method);
         Assert.EndsWith("/transfer_auth_code", read.PathAndQuery, StringComparison.Ordinal);
     }
+
+    /// <summary>A role contact is sent in its own role, and a role without one gets the registrant.</summary>
+    [Fact]
+    public async Task TransferAsync_RoleContacts_AreSentEachInItsRole()
+    {
+        var harness = new DynadotHarness();
+        var technical = DynadotHarness.Contact() with { FirstName = "Tim" };
+        var billing = DynadotHarness.Contact() with { FirstName = "Bea" };
+        var context = Context(harness) with { RoleContacts = new RegistrarRoleContacts(null, technical, billing) };
+
+        await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        var sent = harness.Server.Requests.Single(request => request.PathEndsWith("/transfer_in"));
+        Assert.Equal("Jane Doe", sent.ContactNameOf("registrant_contact"));
+        Assert.Equal("Jane Doe", sent.ContactNameOf("admin_contact"));
+        Assert.Equal("Tim Doe", sent.ContactNameOf("tech_contact"));
+        Assert.Equal("Bea Doe", sent.ContactNameOf("billing_contact"));
+    }
+
+    /// <summary>A role contact that is incomplete refuses the transfer before anything is sent.</summary>
+    [Fact]
+    public async Task TransferAsync_IncompleteRoleContact_IsRefusedWithoutARequest()
+    {
+        var harness = new DynadotHarness();
+        var admin = DynadotHarness.Contact() with { Phone = "not a phone" };
+        var context = Context(harness) with { RoleContacts = new RegistrarRoleContacts(admin, null, null) };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(RegistrarRefusalReason.ContactInvalid, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>A period other than the one year Dynadot allows is refused, not ignored.</summary>
+    /// <param name="years">The period the host asks for.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(10)]
+    public async Task TransferAsync_PeriodOtherThanOneYear_IsRefusedWithoutARequest(int years)
+    {
+        var harness = new DynadotHarness();
+
+        var context = Context(harness) with { Years = years };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>
+    /// Extended attributes cannot be sent to Dynadot, so the transfer is refused instead of losing them silently.
+    /// </summary>
+    [Fact]
+    public async Task TransferAsync_ExtendedAttributes_AreRefusedWithoutARequest()
+    {
+        var harness = new DynadotHarness();
+        var context = Context(harness) with
+        {
+            ExtendedAttributes = new Dictionary<string, string> { ["nexus_category"] = "C11" },
+        };
+
+        var result = await harness.Plugin.TransferAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(RegistrarRefusalReason.TldNotSupported, result.Reason);
+        Assert.Empty(harness.Server.Requests);
+    }
+
+    /// <summary>Dynadot has no consent member, so an agreement changes nothing that is sent.</summary>
+    [Fact]
+    public async Task TransferAsync_WithAnAgreement_SendsTheSameBody()
+    {
+        var plain = new DynadotHarness();
+        var agreed = new DynadotHarness();
+        var agreement = new RegistrarAgreement("203.0.113.7", DynadotHarness.Now);
+
+        await plain.Plugin.TransferAsync(Context(plain), CancellationToken.None);
+        await agreed.Plugin.TransferAsync(Context(agreed) with { Agreement = agreement }, CancellationToken.None);
+
+        var plainBody = plain.Server.Requests.Single(request => request.PathEndsWith("/transfer_in")).Body;
+        var agreedBody = agreed.Server.Requests.Single(request => request.PathEndsWith("/transfer_in")).Body;
+        Assert.Equal(plainBody, agreedBody);
+    }
 }
