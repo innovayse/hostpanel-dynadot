@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
+### Changed
+
+- Built on `Hostpanel.Sdk` 3.19.0; `minHostVersion` is 0.12.0, the first host release that ships it.
+
 ## [1.3.0] - 2026-11-21
 
 ### Added
