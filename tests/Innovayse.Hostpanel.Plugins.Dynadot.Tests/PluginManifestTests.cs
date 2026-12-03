@@ -80,13 +80,14 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin reads members of the contexts that SDK 3.11.0 added, so the manifest asks for the first host that
-    /// sends them.
+    /// The plugin is built on SDK 3.19.0 and reads members of the contexts that SDK 3.11.0 added, so the manifest
+    /// asks for host 0.12.0, the first that ships that SDK, and names the SDK it is built on.
     /// </summary>
     [Fact]
-    public void Manifest_AsksForTheHostThatSendsTheSdk311Members()
+    public void Manifest_AsksForTheHostThatShipsTheSdk()
     {
-        Assert.Equal("0.8.0", Load().MinHostVersion);
+        Assert.Equal("0.12.0", Load().MinHostVersion);
+        Assert.Equal("3.19.0", Load().SdkPackageVersion);
     }
 
     /// <summary>The entry point names the plugin class.</summary>
@@ -197,7 +198,7 @@ public sealed class PluginManifestTests
         var packages = RepositoryFiles.ReadText("Directory.Packages.props");
 
         Assert.Equal(3, reference.Version?.Major);
-        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.11.0]\" />";
+        var pin = "<PackageVersion Include=\"Hostpanel.Sdk\" Version=\"[3.19.0]\" />";
         Assert.Contains(pin, packages, StringComparison.Ordinal);
     }
 }

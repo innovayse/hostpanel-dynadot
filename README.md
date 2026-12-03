@@ -8,9 +8,9 @@ the Dynadot RESTful API. It is owned and published by Innovayse. It is an extern
 that references only the published `Hostpanel.Sdk` package and implements `IRegistrarOperationsPlugin`.
 
 - Plugin id: `dynadot`, type `Registrar`, capability `registrarOperations`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`. The manifest declares
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`. The manifest declares
   `"sdkVersion": "1.0"`, the plugin contract level the host accepts (exactly that value), which is not the package
-  version.
+  version. It needs a host from 0.12.0, the first release that ships this SDK (`minHostVersion`).
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -175,7 +175,7 @@ The manifest declares only `registrarOperations`.
 ## Credentials and environments
 
 The host builds the `RegistrarConnection` from the saved settings by the `connectionRole` each setting declares in
-`plugin.json` (SDK 3.11.0), whatever the setting is called:
+`plugin.json` (SDK 3.19.0), whatever the setting is called:
 
 - `api_username` (role `accountName`) sets the connection member `AccountName`: the API key. Stored encrypted.
 - `api_key` (role `apiKey`) sets the connection member `ApiKey`: the API secret of the same key. Stored encrypted.
